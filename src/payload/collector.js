@@ -7,15 +7,15 @@
   const MAX_SNAPSHOTS = 4000;
 
   const MODEL_PATTERNS = [
-    /Gemini\s+Neon(?:\s*\((?:Low|Medium|High|XHigh)\))?/i,
-    /Gemini\s+Carbon(?:\s*\((?:Low|Medium|High|XHigh)\))?/i,
-    /Gemini\s+Helium(?:\s*\((?:Low|Medium|High|XHigh)\))?/i,
-    /Gemini\s+Hydrogen(?:\s*\((?:Low|Medium|High|XHigh)\))?/i,
-    /Orchestrator(?:\s*\((?:Neon|Carbon)\))?/i,
+    /Orchestrator(?:\s+(?:Gemini\s+)?(?:Neon|Carbon)(?:\s+(?:Low|Medium|High|XHigh))?|\s*\((?:Neon|Carbon)\))?/i,
+    /Gemini\s+Neon(?:\s*\((?:Low|Medium|High|XHigh)\)|\s+(?:Low|Medium|High|XHigh))?/i,
+    /Gemini\s+Carbon(?:\s*\((?:Low|Medium|High|XHigh)\)|\s+(?:Low|Medium|High|XHigh))?/i,
+    /Gemini\s+Helium(?:\s*\((?:Low|Medium|High|XHigh)\)|\s+(?:Low|Medium|High|XHigh))?/i,
+    /Gemini\s+Hydrogen(?:\s*\((?:Low|Medium|High|XHigh)\)|\s+(?:Low|Medium|High|XHigh))?/i,
     /Gemini\s+\d+(?:\.\d+)?\s*(?:Pro|Flash|Ultra|Lite)?/i,
-    /Claude\s+(?:Opus|Sonnet|Haiku)\s+\d+(?:\.\d+)?/i,
+    /Claude\s+(?:Opus|Sonnet|Haiku)\s+\d+(?:\.\d+)?(?:\s+(?:Low|Medium|High|XHigh))?/i,
     /GPT[-\s]?\d+(?:\.\d+)?(?:\s*(?:o|mini|turbo|pro|codex))?/i,
-    /o[134](?:-mini|-pro)?/i
+    /\bo[134](?:-mini|-pro)?\b/i
   ];
 
   const MODE_WEIGHTS = { Low: 0.65, Medium: 1.0, High: 2.2, XHigh: 3.0 };
@@ -65,9 +65,7 @@
     } catch (_) {
       store.snapshots = store.snapshots.slice(-1000);
       store.events = store.events.slice(-2000);
-      try {
-        global.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-      } catch (_) {}
+      try { global.localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (_) {}
     }
   }
 
@@ -99,14 +97,29 @@
     return 'gemini';
   }
 
+  function formatMode(raw) {
+    if (!raw) return null;
+    const low = String(raw).toLowerCase();
+    if (low === 'xhigh') return 'XHigh';
+    if (low === 'high') return 'High';
+    if (low === 'medium') return 'Medium';
+    if (low === 'low') return 'Low';
+    return null;
+  }
+
   function normalizeModelAndMode(rawModel, explicitMode) {
-    let model = (rawModel || '').trim();
-    let mode = explicitMode || null;
+    let model = (rawModel || '').replace(/\s+/g, ' ').trim();
+    let mode = formatMode(explicitMode);
     const paren = model.match(/\((Low|Medium|High|XHigh)\)/i);
     if (paren) {
-      mode = mode || (paren[1][0].toUpperCase() + paren[1].slice(1).toLowerCase());
-      if (mode.toLowerCase() === 'xhigh') mode = 'XHigh';
+      mode = mode || formatMode(paren[1]);
       model = model.replace(paren[0], '').trim();
+    } else {
+      const trailing = model.match(/\s+(Low|Medium|High|XHigh)$/i);
+      if (trailing) {
+        mode = mode || formatMode(trailing[1]);
+        model = model.replace(trailing[0], '').trim();
+      }
     }
     if (!model) model = 'Unknown';
     if (!mode) mode = 'Medium';
@@ -120,17 +133,24 @@
     let lastEventTs = 0;
 
     function notify() {
-      listeners.forEach((fn) => {
-        try { fn(store); } catch (_) {}
-      });
+      listeners.forEach((fn) => { try { fn(store); } catch (_) {} });
+    }
+
+    function clampPct(v) {
+      return Math.max(0, Math.min(100, Math.round(v * 10) / 10));
+    }
+
+    function findLastSnapshot(pool) {
+      for (let i = store.snapshots.length - 1; i >= 0; i--) {
+        if (store.snapshots[i].pool === pool) return store.snapshots[i];
+      }
+      return null;
     }
 
     function attributeDelta(pool, prevSnap, nextSnap) {
       if (!prevSnap || !nextSnap) return;
-      const prevPct = prevSnap.weeklyPct;
-      const nextPct = nextSnap.weeklyPct;
-      if (typeof prevPct !== 'number' || typeof nextPct !== 'number') return;
-      const delta = prevPct - nextPct;
+      if (typeof prevSnap.weeklyPct !== 'number' || typeof nextSnap.weeklyPct !== 'number') return;
+      const delta = prevSnap.weeklyPct - nextSnap.weeklyPct;
       if (delta <= 0 || delta > 60) return;
 
       const windowEvents = store.events.filter(
@@ -138,11 +158,7 @@
       );
       if (!windowEvents.length) return;
 
-      const weights = windowEvents.map((e) => {
-        const mw = MODE_WEIGHTS[e.mode] || 1.0;
-        const tw = e.turbo ? 1.35 : 1.0;
-        return mw * tw;
-      });
+      const weights = windowEvents.map((e) => (MODE_WEIGHTS[e.mode] || 1.0) * (e.turbo ? 1.35 : 1.0));
       const sumW = weights.reduce((a, b) => a + b, 0) || 1;
       windowEvents.forEach((e, i) => {
         e.attributedDelta = Number(((delta * weights[i]) / sumW).toFixed(4));
@@ -187,42 +203,33 @@
       return true;
     }
 
-    function findLastSnapshot(pool) {
-      for (let i = store.snapshots.length - 1; i >= 0; i--) {
-        if (store.snapshots[i].pool === pool) return store.snapshots[i];
-      }
-      return null;
-    }
-
-    function clampPct(v) {
-      return Math.max(0, Math.min(100, Math.round(v * 10) / 10));
-    }
-
     function readDomContext() {
       const ctx = Object.assign({}, store.lastContext);
       try {
-        const buttons = document.querySelectorAll('button, [role="button"], [role="combobox"], [data-testid]');
+        const buttons = document.querySelectorAll('button, [role="button"], [role="combobox"]');
         for (let i = 0; i < buttons.length; i++) {
-          const txt = (buttons[i].innerText || buttons[i].textContent || '').trim();
-          if (!txt || txt.length > 80) continue;
+          const el = buttons[i];
+          if (el.closest('.agu-overlay')) continue;
+          const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!txt || txt.length > 70) continue;
           for (let p = 0; p < MODEL_PATTERNS.length; p++) {
             const m = txt.match(MODEL_PATTERNS[p]);
             if (m) {
               const norm = normalizeModelAndMode(m[0], null);
               ctx.model = norm.model;
-              if (/\((Low|Medium|High|XHigh)\)/i.test(m[0])) ctx.mode = norm.mode;
+              if (/(Low|Medium|High|XHigh)/i.test(m[0])) ctx.mode = norm.mode;
               break;
             }
           }
           if (/^(Low|Medium|High|XHigh)$/i.test(txt)) {
-            ctx.mode = txt.toLowerCase() === 'xhigh' ? 'XHigh' : txt[0].toUpperCase() + txt.slice(1).toLowerCase();
+            ctx.mode = formatMode(txt) || ctx.mode;
           }
           if (/\bTurbo\b/i.test(txt)) {
-            const pressed = buttons[i].getAttribute('aria-pressed') === 'true' ||
-              buttons[i].getAttribute('aria-checked') === 'true' ||
-              buttons[i].getAttribute('data-state') === 'checked' ||
-              buttons[i].getAttribute('data-state') === 'on' ||
-              /active|enabled|checked|selected/i.test(buttons[i].className || '');
+            const pressed = el.getAttribute('aria-pressed') === 'true' ||
+              el.getAttribute('aria-checked') === 'true' ||
+              el.getAttribute('data-state') === 'checked' ||
+              el.getAttribute('data-state') === 'on' ||
+              /active|enabled|checked|selected/i.test(el.className || '');
             ctx.turbo = Boolean(pressed);
           }
         }
@@ -230,7 +237,7 @@
         const activeNav = document.querySelector(
           'aside [aria-current="page"], nav [aria-current="page"], [data-active="true"], [aria-selected="true"]'
         );
-        if (activeNav) {
+        if (activeNav && !activeNav.closest('.agu-overlay')) {
           const title = (activeNav.innerText || activeNav.textContent || '').split('\n')[0].trim();
           if (title && title.length > 1 && title.length < 120) ctx.conversation = title;
         }
@@ -238,7 +245,7 @@
         const headerEl = document.querySelector('header, [role="banner"], [class*="titlebar"], [class*="workspace"]');
         if (headerEl) {
           const parts = (headerEl.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
-          const proj = parts.find((p) => p.length > 1 && p.length < 60 && !/^(Antigravity|Settings|Usage|View Usage)$/i.test(p));
+          const proj = parts.find((p) => p.length > 1 && p.length < 60 && !/^(Antigravity|Settings|Usage|View Usage|Review)$/i.test(p));
           if (proj) ctx.project = proj;
         }
         if (document.title && document.title !== 'Antigravity' && ctx.conversation === 'Untitled') {
@@ -261,7 +268,7 @@
       lastEventSig = sig;
       lastEventTs = now;
 
-      const evt = {
+      store.events.push({
         ts: now,
         pool: inferPool(norm.model),
         model: norm.model,
@@ -270,63 +277,52 @@
         project,
         conversation,
         attributedDelta: null
-      };
-      store.events.push(evt);
+      });
       saveStore(store);
       notify();
       return true;
+    }
+
+    function parsePoolBlock(block, pool, now) {
+      const weeklyMatch = block.match(/Weekly\s+limit[\s\S]{0,90}?(\d+(?:\.\d+)?)\s*%/i);
+      const fiveMatch = block.match(/5\s*h(?:our)?\s+limit[\s\S]{0,90}?(\d+(?:\.\d+)?)\s*%/i);
+      const weeklyResetMatch = block.match(/Weekly\s+limit[\s\S]{0,120}?Resets?\s+in\s+([^\n]+)/i);
+      const fiveResetMatch = block.match(/5\s*h(?:our)?\s+limit[\s\S]{0,120}?Resets?\s+in\s+([^\n]+)/i);
+
+      const weeklyPct = weeklyMatch ? parseFloat(weeklyMatch[1]) : null;
+      const fiveHourPct = fiveMatch ? parseFloat(fiveMatch[1]) : null;
+      const weeklyMs = weeklyResetMatch ? parseDurationMs(weeklyResetMatch[1]) : null;
+      const fiveMs = fiveResetMatch ? parseDurationMs(fiveResetMatch[1]) : null;
+
+      if (weeklyPct === null && fiveHourPct === null) return null;
+      return {
+        ts: now,
+        pool,
+        weeklyPct,
+        fiveHourPct,
+        weeklyResetAt: weeklyMs !== null ? now + weeklyMs : null,
+        fiveHourResetAt: fiveMs !== null ? now + fiveMs : null,
+        source: 'dom'
+      };
     }
 
     function parseUsagePopupText(text) {
       if (!text || (!/Weekly\s+limit/i.test(text) && !/5h\s+limit/i.test(text))) return [];
       const found = [];
       const now = Date.now();
-      const sections = [
-        { pool: 'gemini', re: /Gemini\s+Models([\s\S]*?)(?=Claude\s+and\s+GPT|$)/i },
-        { pool: 'claude', re: /Claude\s+and\s+GPT(?:\s+models)?([\s\S]*?)(?=Gemini\s+Models|More|$)/i }
-      ];
-
-      sections.forEach(({ pool, re }) => {
-        const m = text.match(re);
-        if (!m) return;
-        const block = m[1];
-        const weeklyMatch = block.match(/Weekly\s+limit[\s\S]{0,80}?(\d+(?:\.\d+)?)\s*%/i);
-        const fiveMatch = block.match(/5\s*h(?:our)?\s+limit[\s\S]{0,80}?(\d+(?:\.\d+)?)\s*%/i);
-        const weeklyResetMatch = block.match(/Weekly\s+limit[\s\S]{0,140}?Resets?\s+in\s+([^\n]+)/i);
-        const fiveResetMatch = block.match(/5\s*h(?:our)?\s+limit[\s\S]{0,140}?Resets?\s+in\s+([^\n]+)/i);
-
-        const weeklyPct = weeklyMatch ? parseFloat(weeklyMatch[1]) : null;
-        const fiveHourPct = fiveMatch ? parseFloat(fiveMatch[1]) : null;
-        const weeklyMs = weeklyResetMatch ? parseDurationMs(weeklyResetMatch[1]) : null;
-        const fiveMs = fiveResetMatch ? parseDurationMs(fiveResetMatch[1]) : null;
-
-        if (weeklyPct !== null || fiveHourPct !== null) {
-          found.push({
-            ts: now,
-            pool,
-            weeklyPct,
-            fiveHourPct,
-            weeklyResetAt: weeklyMs !== null ? now + weeklyMs : null,
-            fiveHourResetAt: fiveMs !== null ? now + fiveMs : null,
-            source: 'dom'
-          });
-        }
-      });
-
+      const gMatch = text.match(/Gemini\s+Models([\s\S]*?)(?=Claude\s+and\s+GPT|Google\s+AI|$)/i);
+      const cMatch = text.match(/Claude\s+and\s+GPT(?:\s+models)?([\s\S]*?)(?=Gemini\s+Models|Google\s+AI|More|$)/i);
+      if (gMatch) {
+        const s = parsePoolBlock(gMatch[1], 'gemini', now);
+        if (s) found.push(s);
+      }
+      if (cMatch) {
+        const s = parsePoolBlock(cMatch[1], 'claude', now);
+        if (s) found.push(s);
+      }
       if (!found.length) {
-        const w = text.match(/Weekly\s+limit[\s\S]{0,80}?(\d+(?:\.\d+)?)\s*%/i);
-        const f = text.match(/5\s*h(?:our)?\s+limit[\s\S]{0,80}?(\d+(?:\.\d+)?)\s*%/i);
-        if (w || f) {
-          found.push({
-            ts: now,
-            pool: 'gemini',
-            weeklyPct: w ? parseFloat(w[1]) : null,
-            fiveHourPct: f ? parseFloat(f[1]) : null,
-            weeklyResetAt: null,
-            fiveHourResetAt: null,
-            source: 'dom'
-          });
-        }
+        const fallback = parsePoolBlock(text, 'gemini', now);
+        if (fallback) found.push(fallback);
       }
       return found;
     }
@@ -345,8 +341,7 @@
           continue;
         }
         const keys = Object.keys(cur);
-        const hasQuotaShape = keys.some((k) => /remainingFraction|remainingPercent|weeklyLimit|fiveHourLimit|quotaInfo/i.test(k));
-        if (hasQuotaShape) {
+        if (keys.some((k) => /remainingFraction|remainingPercent|weeklyLimit|fiveHourLimit|quotaInfo/i.test(k))) {
           const label = String(cur.model || cur.modelId || cur.pool || cur.name || cur.family || '');
           const pool = inferPool(label);
           let weeklyPct = null;
@@ -358,20 +353,11 @@
           } else if (typeof cur.weeklyRemainingPercent === 'number') {
             weeklyPct = cur.weeklyRemainingPercent;
           }
-          if (typeof cur.fiveHourRemainingPercent === 'number') {
-            fiveHourPct = cur.fiveHourRemainingPercent;
-          }
+          if (typeof cur.fiveHourRemainingPercent === 'number') fiveHourPct = cur.fiveHourRemainingPercent;
           const resetRaw = cur.resetTime || cur.weeklyResetTime || cur.resetsAt;
           const resetMs = typeof resetRaw === 'string' ? parseDurationMs(resetRaw) : null;
           if (weeklyPct !== null || fiveHourPct !== null) {
-            recordSnapshot({
-              ts: now,
-              pool,
-              weeklyPct,
-              fiveHourPct,
-              weeklyResetAt: resetMs !== null ? now + resetMs : null,
-              source: 'network'
-            });
+            recordSnapshot({ ts: now, pool, weeklyPct, fiveHourPct, weeklyResetAt: resetMs !== null ? now + resetMs : null, source: 'network' });
           }
         }
         for (let i = 0; i < keys.length; i++) {
@@ -403,17 +389,13 @@
         const origFetch = global.fetch;
         global.fetch = function (input, init) {
           const url = typeof input === 'string' ? input : (input && input.url) || '';
-          try {
-            if (init && typeof init.body === 'string') inspectRequestBody(url, init.body);
-          } catch (_) {}
+          try { if (init && typeof init.body === 'string') inspectRequestBody(url, init.body); } catch (_) {}
           const p = origFetch.apply(this, arguments);
           if (/quota|usage|limit|credit|status|model/i.test(url)) {
             p.then((res) => {
               try {
                 const ct = res.headers && res.headers.get('content-type');
-                if (ct && ct.includes('json')) {
-                  res.clone().json().then(extractQuotaFromJson).catch(() => {});
-                }
+                if (ct && ct.includes('json')) res.clone().json().then(extractQuotaFromJson).catch(() => {});
               } catch (_) {}
             }).catch(() => {});
           }
@@ -424,7 +406,7 @@
       if (global.XMLHttpRequest && global.XMLHttpRequest.prototype) {
         const origOpen = global.XMLHttpRequest.prototype.open;
         const origSend = global.XMLHttpRequest.prototype.send;
-        global.XMLHttpRequest.prototype.open = function (method, url) {
+        global.XMLHttpRequest.prototype.open = function (_method, url) {
           this.__aguUrl = String(url || '');
           return origOpen.apply(this, arguments);
         };
@@ -454,15 +436,15 @@
         if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
         const t = e.target;
         if (!t) return;
-        const isComposer = t.tagName === 'TEXTAREA' || t.isContentEditable || t.getAttribute('role') === 'textbox';
-        if (!isComposer) return;
-        const text = (t.value !== undefined ? t.value : t.innerText || '').trim();
-        if (text.length > 0) recordEvent({});
+        if (t.tagName === 'TEXTAREA' || t.isContentEditable || t.getAttribute('role') === 'textbox') {
+          const text = (t.value !== undefined ? t.value : t.innerText || '').trim();
+          if (text.length > 0) recordEvent({});
+        }
       }, true);
 
       document.addEventListener('click', (e) => {
         const btn = e.target && e.target.closest && e.target.closest('button, [role="button"]');
-        if (!btn) return;
+        if (!btn || btn.closest('.agu-overlay')) return;
         const label = (btn.getAttribute('aria-label') || btn.getAttribute('title') || btn.innerText || '').trim();
         if (/^(send|submit|run)$/i.test(label) || /send\s+message/i.test(label)) {
           recordEvent({});
@@ -472,12 +454,9 @@
 
     function scanElementForUsage(el) {
       if (!el) return 0;
-      const text = el.innerText || el.textContent || '';
-      const snaps = parseUsagePopupText(text);
+      const snaps = parseUsagePopupText(el.innerText || el.textContent || '');
       let count = 0;
-      snaps.forEach((s) => {
-        if (recordSnapshot(s)) count++;
-      });
+      snaps.forEach((s) => { if (recordSnapshot(s)) count++; });
       return count;
     }
 
@@ -487,13 +466,8 @@
       notify();
     }
 
-    function start() {
-      hookNetwork();
-      hookUserInputs();
-    }
-
     return {
-      start,
+      start() { hookNetwork(); hookUserInputs(); },
       getStore: () => store,
       recordSnapshot,
       recordEvent,

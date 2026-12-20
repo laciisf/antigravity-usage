@@ -11,7 +11,9 @@ It injects a native blue **More** button at the bottom of the `View Usage` popup
 - **Pool Balancer:** Compares `Gemini Models` vs. `Claude & GPT` remaining quotas and suggests switching when one pool is running low while the other has plenty left.
 - **Inline SVG Burn-down Chart:** Ideal linear pace, actual recorded curve, and projection line with zero external chart libraries.
 - **Models, Thinking Modes (`Low`/`Medium`/`High`) & `Turbo` Breakdown:** Request counts, estimated `%` consumed, and cost multipliers.
-- **Top Projects & Conversations:** Top 5 workspaces and conversations by estimated quota usage.
+- **Project × Model Inspector:** Pick any workspace/project to see exactly which models ran in it, thinking mode & Turbo share, and top conversations.
+- **Activity Rhythm & Live Request Log:** 7-day request volume, 24-hour hourly heatmap with peak hour detection, and a project-filterable recent request log.
+- **Time Range Filters:** Switch analytics across `24h`, `7d`, `30d`, or `All`.
 - **Local Data & Export:** 90-day rolling window stored in `localStorage`, one-click JSON/CSV export, and 2-click reset.
 
 ## Installation (Windows, 1-Click)
