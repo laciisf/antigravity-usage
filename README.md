@@ -7,13 +7,14 @@ It injects a native blue **More** button at the bottom of the `View Usage` popup
 ## Features
 
 - **Weekly Pacing ("Will it last until reset?"):** `Q_left - T_left` pacing delta badge (`safe` / `watch` / `burn`), daily burn rate, projected depletion time, and safe daily budget (`% / day`).
-- **5-Hour & Weekly Unused-Quota Watcher:** Smart tip when a reset is approaching with plenty of unused quota remaining.
-- **Pool Balancer:** Compares `Gemini Models` vs. `Claude & GPT` remaining quotas and suggests switching when one pool is running low while the other has plenty left.
+- **Mid-Generation Reset Handling:** Automatically detects Weekly and 5h resets (even while a generation is in progress), isolates the new cycle cleanly without corrupting burn rates or deltas, and logs every reset.
+- **Budget & Goals + What-If Calculator:** Custom daily quota cap, low-quota toast alerts, and an interactive prompt calculator estimating how many prompts remain for any model, thinking mode, and Turbo setting.
+- **Sessions & Resets:** Live ticking reset countdowns, coding session metrics (active days, sessions, avg requests/session, High/Turbo share), and full reset history.
 - **Inline SVG Burn-down Chart:** Ideal linear pace, actual recorded curve, and projection line with zero external chart libraries.
 - **Models, Thinking Modes (`Low`/`Medium`/`High`) & `Turbo` Breakdown:** Request counts, estimated `%` consumed, and cost multipliers.
 - **Project × Model Inspector:** Pick any workspace/project to see exactly which models ran in it, thinking mode & Turbo share, and top conversations.
 - **Activity Rhythm & Live Request Log:** 7-day request volume, 24-hour hourly heatmap with peak hour detection, and a project-filterable recent request log.
-- **Time Range Filters:** Switch analytics across `24h`, `7d`, `30d`, or `All`.
+- **Time Range Filters & Global Shortcut:** Switch analytics across `24h`, `7d`, `30d`, or `All`, and toggle the dashboard anytime with **`Ctrl+Shift+U`** (`Cmd+Shift+U`).
 - **Local Data & Export:** 90-day rolling window stored in `localStorage`, one-click JSON/CSV export, and 2-click reset.
 
 ## Installation (Windows, 1-Click)

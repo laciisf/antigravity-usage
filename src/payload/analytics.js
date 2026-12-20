@@ -6,10 +6,12 @@
   const FIVE_H_MS = 5 * 60 * 60 * 1000;
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const RANGE_MS = { '24h': DAY_MS, '7d': WEEK_MS, '30d': 30 * DAY_MS, all: Infinity };
+  const MODE_MULT = { Low: 0.65, Medium: 1.0, High: 2.2, XHigh: 3.0 };
+  const BASE_PCT_PER_REQ = { gemini: 0.45, claude: 0.9 };
 
-  function pad2(n) {
-    return n < 10 ? '0' + n : String(n);
-  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function round1(n) { return Math.round(n * 10) / 10; }
+  function round2(n) { return Math.round(n * 100) / 100; }
 
   function formatDepletionTime(ts) {
     const d = new Date(ts);
@@ -33,41 +35,29 @@
     return `${mins}m`;
   }
 
-  function round1(n) {
-    return Math.round(n * 10) / 10;
+  function formatCountdownLive(ms) {
+    if (ms == null || !Number.isFinite(ms)) return '—';
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    if (d > 0) return `${d}d ${pad2(h)}h ${pad2(m)}m`;
+    if (h > 0) return `${h}h ${pad2(m)}m ${pad2(s)}s`;
+    return `${pad2(m)}m ${pad2(s)}s`;
   }
 
-  function round2(n) {
-    return Math.round(n * 100) / 100;
-  }
-
-  function computePoolReport(pool, snapshots, now) {
-    const poolSnaps = snapshots
-      .filter((s) => s.pool === pool)
-      .sort((a, b) => a.ts - b.ts);
-
+  function computePoolReport(pool, snapshots, resets, now) {
+    const poolSnaps = snapshots.filter((s) => s.pool === pool).sort((a, b) => a.ts - b.ts);
     const latest = poolSnaps.length ? poolSnaps[poolSnaps.length - 1] : null;
     if (!latest) {
       return {
-        pool,
-        hasData: false,
-        weeklyPct: null,
-        fiveHourPct: null,
-        weeklyResetAt: null,
-        fiveHourResetAt: null,
-        weeklyResetIn: '—',
-        fiveHourResetIn: '—',
-        timeLeftPct: null,
-        pacingDelta: null,
-        status: 'empty',
-        dailyBurnRate: null,
-        safeDailyBudget: null,
-        safeBudgetLabel: '—',
-        depletionLabel: 'Collecting data',
-        depletionTs: null,
-        windowStart: now - WEEK_MS,
-        windowEnd: now,
-        burndown: { actual: [], projection: [] }
+        pool, hasData: false, weeklyPct: null, fiveHourPct: null,
+        weeklyResetAt: null, fiveHourResetAt: null, weeklyResetIn: '—', fiveHourResetIn: '—',
+        timeLeftPct: null, pacingDelta: null, status: 'empty',
+        dailyBurnRate: null, safeDailyBudget: null, safeBudgetLabel: '—',
+        depletionLabel: 'Collecting data', depletionTs: null,
+        windowStart: now - WEEK_MS, windowEnd: now, burndown: { actual: [], projection: [] }
       };
     }
 
@@ -76,11 +66,14 @@
     const weeklyResetAt = latest.weeklyResetAt && latest.weeklyResetAt > now ? latest.weeklyResetAt : null;
     const fiveHourResetAt = latest.fiveHourResetAt && latest.fiveHourResetAt > now ? latest.fiveHourResetAt : null;
 
+    const lastWeeklyReset = (resets || [])
+      .filter((r) => r.pool === pool && r.window === 'weekly')
+      .reduce((m, r) => (r.ts > m ? r.ts : m), 0);
+
     const remainingWeekMs = weeklyResetAt ? Math.max(0, weeklyResetAt - now) : null;
     const windowEnd = weeklyResetAt || (now + WEEK_MS);
-    const windowStart = windowEnd - WEEK_MS;
+    const windowStart = Math.max(windowEnd - WEEK_MS, lastWeeklyReset);
     const elapsedWeekMs = Math.max(60000, now - windowStart);
-
     const timeLeftPct = remainingWeekMs !== null ? round1((remainingWeekMs / WEEK_MS) * 100) : null;
 
     let pacingDelta = null;
@@ -96,10 +89,8 @@
 
     const windowSnaps = poolSnaps.filter((s) => s.ts >= windowStart && typeof s.weeklyPct === 'number');
     let dailyBurnRate = null;
-
     if (windowSnaps.length >= 2) {
-      const first = windowSnaps[0];
-      const last = windowSnaps[windowSnaps.length - 1];
+      const first = windowSnaps[0], last = windowSnaps[windowSnaps.length - 1];
       const dtDays = (last.ts - first.ts) / DAY_MS;
       const drop = first.weeklyPct - last.weeklyPct;
       if (dtDays >= 0.02 && drop > 0) dailyBurnRate = round2(drop / dtDays);
@@ -136,58 +127,39 @@
       }
     }
 
+    const spanMs = Math.max(60000, windowEnd - windowStart);
     const actual = windowSnaps.map((s) => ({
-      x: Math.max(0, Math.min(1, (s.ts - windowStart) / WEEK_MS)),
+      x: Math.max(0, Math.min(1, (s.ts - windowStart) / spanMs)),
       y: s.weeklyPct,
       ts: s.ts
     }));
 
     const projection = [];
     if (weeklyPct !== null) {
-      const nowX = Math.max(0, Math.min(1, (now - windowStart) / WEEK_MS));
+      const nowX = Math.max(0, Math.min(1, (now - windowStart) / spanMs));
       projection.push({ x: nowX, y: weeklyPct });
       if (dailyBurnRate && dailyBurnRate > 0) {
         const daysLeft = (windowEnd - now) / DAY_MS;
         const endY = weeklyPct - dailyBurnRate * daysLeft;
-        if (endY <= 0) {
-          projection.push({ x: Math.min(1, nowX + ((weeklyPct / dailyBurnRate) / 7)), y: 0 });
-        } else {
-          projection.push({ x: 1, y: round1(endY) });
-        }
+        if (endY <= 0) projection.push({ x: Math.min(1, nowX + ((weeklyPct / dailyBurnRate) / (spanMs / DAY_MS))), y: 0 });
+        else projection.push({ x: 1, y: round1(endY) });
       } else {
         projection.push({ x: 1, y: weeklyPct });
       }
     }
 
     return {
-      pool,
-      hasData: true,
-      weeklyPct,
-      fiveHourPct,
-      weeklyResetAt,
-      fiveHourResetAt,
+      pool, hasData: true, weeklyPct, fiveHourPct, weeklyResetAt, fiveHourResetAt,
       weeklyResetIn: formatDurationShort(remainingWeekMs),
       fiveHourResetIn: formatDurationShort(fiveHourResetAt ? fiveHourResetAt - now : null),
-      timeLeftPct,
-      pacingDelta,
-      status,
-      dailyBurnRate,
-      safeDailyBudget,
-      safeBudgetLabel,
-      depletionLabel,
-      depletionTs,
-      windowStart,
-      windowEnd,
-      burndown: { actual, projection }
+      timeLeftPct, pacingDelta, status, dailyBurnRate, safeDailyBudget, safeBudgetLabel,
+      depletionLabel, depletionTs, windowStart, windowEnd, burndown: { actual, projection }
     };
   }
 
   function computeAlerts(gemini, claude, now) {
     const alerts = [];
-    [
-      { key: 'Gemini Models', data: gemini },
-      { key: 'Claude & GPT', data: claude }
-    ].forEach(({ key, data }) => {
+    [{ key: 'Gemini Models', data: gemini }, { key: 'Claude & GPT', data: claude }].forEach(({ key, data }) => {
       if (!data.hasData) return;
       if (data.fiveHourResetAt && typeof data.fiveHourPct === 'number') {
         const leftPct = ((data.fiveHourResetAt - now) / FIVE_H_MS) * 100;
@@ -195,7 +167,7 @@
           alerts.push({
             type: 'waste',
             title: `Unused 5h quota (${key})`,
-            message: `Only ${data.fiveHourResetIn} left before the 5h reset with ${data.fiveHourPct}% remaining. Good window for High or Orchestrator runs.`
+            message: `Only ${data.fiveHourResetIn} left before the 5h reset with ${data.fiveHourPct}% remaining.`
           });
         }
       }
@@ -204,31 +176,11 @@
           alerts.push({
             type: 'waste',
             title: `Unused weekly quota (${key})`,
-            message: `Only ${data.timeLeftPct}% of the week remains while ${data.weeklyPct}% quota is still free. Consider using High mode for larger tasks.`
+            message: `Only ${data.timeLeftPct}% of the week remains while ${data.weeklyPct}% quota is still free.`
           });
         }
       }
     });
-
-    if (gemini.hasData && claude.hasData) {
-      const g = gemini.weeklyPct;
-      const c = claude.weeklyPct;
-      if (typeof g === 'number' && typeof c === 'number') {
-        if (g < 30 && (c - g) > 30) {
-          alerts.push({
-            type: 'balancer',
-            title: 'Pool Balancer tip',
-            message: `Gemini weekly quota is low (${g}%), while Claude & GPT is at ${c}%. Switching pools can help stretch your limits until reset.`
-          });
-        } else if (c < 30 && (g - c) > 30) {
-          alerts.push({
-            type: 'balancer',
-            title: 'Pool Balancer tip',
-            message: `Claude & GPT weekly quota is low (${c}%), while Gemini is at ${g}%. Switching to Gemini can help balance usage until reset.`
-          });
-        }
-      }
-    }
     return alerts;
   }
 
@@ -241,16 +193,11 @@
       const row = map.get(k);
       row.count += 1;
       if (e.ts > row.lastTs) row.lastTs = e.ts;
-      if (typeof e.attributedDelta === 'number') {
-        row.totalDelta += e.attributedDelta;
-        row.attributedCount += 1;
-      }
+      if (typeof e.attributedDelta === 'number') { row.totalDelta += e.attributedDelta; row.attributedCount += 1; }
     });
     return Array.from(map.values())
       .map((r) => ({
-        name: r.name,
-        count: r.count,
-        sharePct: Math.round((r.count / totalCount) * 100),
+        name: r.name, count: r.count, sharePct: Math.round((r.count / totalCount) * 100),
         totalDelta: round2(r.totalDelta),
         avgDelta: r.attributedCount > 0 ? round2(r.totalDelta / r.attributedCount) : null,
         lastTs: r.lastTs
@@ -265,53 +212,106 @@
       if (!byProj.has(name)) byProj.set(name, []);
       byProj.get(name).push(e);
     });
-
-    return Array.from(byProj.entries()).map(([name, list]) => {
-      const totalDelta = round2(list.reduce((s, e) => s + (typeof e.attributedDelta === 'number' ? e.attributedDelta : 0), 0));
-      const turboCount = list.filter((e) => e.turbo).length;
-      const lastTs = list.reduce((m, e) => (e.ts > m ? e.ts : m), 0);
-      return {
-        name,
-        count: list.length,
-        totalDelta,
-        turboRatePct: list.length ? Math.round((turboCount / list.length) * 100) : 0,
-        lastTs,
-        models: groupBreakdown(list, (e) => e.model || 'Unknown'),
-        modes: groupBreakdown(list, (e) => e.mode || 'Medium'),
-        conversations: groupBreakdown(list, (e) => e.conversation || 'Untitled').slice(0, 8)
-      };
-    }).sort((a, b) => (b.totalDelta - a.totalDelta) || (b.count - a.count));
+    return Array.from(byProj.entries()).map(([name, list]) => ({
+      name,
+      count: list.length,
+      totalDelta: round2(list.reduce((s, e) => s + (typeof e.attributedDelta === 'number' ? e.attributedDelta : 0), 0)),
+      turboRatePct: list.length ? Math.round((list.filter((e) => e.turbo).length / list.length) * 100) : 0,
+      lastTs: list.reduce((m, e) => (e.ts > m ? e.ts : m), 0),
+      models: groupBreakdown(list, (e) => e.model || 'Unknown'),
+      modes: groupBreakdown(list, (e) => e.mode || 'Medium'),
+      conversations: groupBreakdown(list, (e) => e.conversation || 'Untitled').slice(0, 8)
+    })).sort((a, b) => (b.totalDelta - a.totalDelta) || (b.count - a.count));
   }
 
   function computeActivity(events, now) {
     const hourly = new Array(24).fill(0);
-    events.forEach((e) => {
-      const h = new Date(e.ts).getHours();
-      if (h >= 0 && h < 24) hourly[h] += 1;
-    });
-
-    let peakHour = -1;
-    let peakCount = 0;
-    hourly.forEach((c, h) => {
-      if (c > peakCount) { peakCount = c; peakHour = h; }
-    });
-    const peakHourLabel = peakHour >= 0
-      ? `${pad2(peakHour)}:00 – ${pad2((peakHour + 1) % 24)}:00`
-      : '—';
+    events.forEach((e) => { const h = new Date(e.ts).getHours(); if (h >= 0 && h < 24) hourly[h] += 1; });
+    let peakHour = -1, peakCount = 0;
+    hourly.forEach((c, h) => { if (c > peakCount) { peakCount = c; peakHour = h; } });
+    const peakHourLabel = peakHour >= 0 ? `${pad2(peakHour)}:00 – ${pad2((peakHour + 1) % 24)}:00` : '—';
 
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
     const last7Days = [];
     for (let i = 6; i >= 0; i--) {
       const start = todayStart.getTime() - i * DAY_MS;
-      const end = start + DAY_MS;
       const d = new Date(start);
-      const count = events.filter((e) => e.ts >= start && e.ts < end).length;
-      last7Days.push({ label: DAYS[d.getDay()], count });
+      last7Days.push({ label: DAYS[d.getDay()], count: events.filter((e) => e.ts >= start && e.ts < start + DAY_MS).length });
     }
-
     const recent = events.slice(-40).reverse().map((e) => Object.assign({}, e, { timeLabel: formatTimeShort(e.ts) }));
     return { hourly, peakHourLabel, last7Days, recent };
+  }
+
+  function computeTodayBurn(snapshots, events, now) {
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    const sod = startOfDay.getTime();
+    const todayEvents = events.filter((e) => e.ts >= sod);
+    const attrSum = todayEvents.reduce((s, e) => s + (typeof e.attributedDelta === 'number' ? e.attributedDelta : 0), 0);
+
+    let snapDrop = 0;
+    ['gemini', 'claude'].forEach((pool) => {
+      const ps = snapshots.filter((s) => s.pool === pool && s.ts >= sod && typeof s.weeklyPct === 'number').sort((a, b) => a.ts - b.ts);
+      for (let i = 1; i < ps.length; i++) {
+        const diff = ps[i - 1].weeklyPct - ps[i].weeklyPct;
+        if (diff > 0) snapDrop += diff;
+      }
+    });
+    return {
+      todayRequests: todayEvents.length,
+      todayUsedPct: round1(Math.max(attrSum, snapDrop))
+    };
+  }
+
+  function computeSessionsAndResets(allEvents, resets) {
+    const sorted = allEvents.slice().sort((a, b) => a.ts - b.ts);
+    const daySet = new Set();
+    const weekdayCounts = new Array(7).fill(0);
+    let sessionCount = sorted.length ? 1 : 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const d = new Date(sorted[i].ts);
+      daySet.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      weekdayCounts[d.getDay()] += 1;
+      if (i > 0 && (sorted[i].ts - sorted[i - 1].ts) > 30 * 60000) sessionCount += 1;
+    }
+    let bestDayIdx = -1, bestDayVal = 0;
+    weekdayCounts.forEach((v, i) => { if (v > bestDayVal) { bestDayVal = v; bestDayIdx = i; } });
+
+    const highOrTurbo = sorted.filter((e) => e.mode === 'High' || e.mode === 'XHigh' || e.turbo).length;
+    return {
+      activeDays: daySet.size,
+      sessionCount,
+      avgReqsPerSession: sessionCount ? round1(sorted.length / sessionCount) : 0,
+      busiestWeekday: bestDayIdx >= 0 ? DAYS[bestDayIdx] : '—',
+      heavyUsagePct: sorted.length ? Math.round((highOrTurbo / sorted.length) * 100) : 0,
+      resets: (resets || []).slice(-30).reverse().map((r) => Object.assign({}, r, { timeLabel: formatTimeShort(r.ts) }))
+    };
+  }
+
+  function estimateRemainingPrompts(store, pool, model, mode, turbo) {
+    const events = (store && store.events) || [];
+    const snapshots = (store && store.snapshots) || [];
+    const latest = snapshots.filter((s) => s.pool === pool).sort((a, b) => b.ts - a.ts)[0];
+    const matching = events.filter((e) => e.pool === pool && e.model === model && e.mode === mode && Boolean(e.turbo) === Boolean(turbo) && typeof e.attributedDelta === 'number' && e.attributedDelta > 0);
+    let pctPerReq = null;
+    let calibrated = false;
+    if (matching.length >= 2) {
+      pctPerReq = round2(matching.reduce((s, e) => s + e.attributedDelta, 0) / matching.length);
+      calibrated = true;
+    } else {
+      const base = BASE_PCT_PER_REQ[pool] || 0.5;
+      const mult = (MODE_MULT[mode] || 1.0) * (turbo ? 1.35 : 1.0);
+      pctPerReq = round2(base * mult);
+    }
+    const weeklyLeft = latest && typeof latest.weeklyPct === 'number' ? latest.weeklyPct : null;
+    const fiveLeft = latest && typeof latest.fiveHourPct === 'number' ? latest.fiveHourPct : null;
+    return {
+      calibrated,
+      pctPerReq,
+      weeklyPrompts: weeklyLeft !== null ? Math.floor(weeklyLeft / pctPerReq) : null,
+      fiveHourPrompts: fiveLeft !== null ? Math.floor(fiveLeft / (pctPerReq * 1.4)) : null
+    };
   }
 
   function computeAnalytics(store, nowTs, range) {
@@ -319,11 +319,13 @@
     const activeRange = range && RANGE_MS[range] ? range : '7d';
     const snapshots = (store && store.snapshots) || [];
     const allEvents = (store && store.events) || [];
+    const resets = (store && store.resets) || [];
+    const prefs = Object.assign({ dailyCapPct: 15, lowWarnPct: 20, toastsEnabled: true }, (store && store.prefs) || {});
     const cutoff = activeRange === 'all' ? 0 : (now - RANGE_MS[activeRange]);
     const events = allEvents.filter((e) => e.ts >= cutoff);
 
-    const gemini = computePoolReport('gemini', snapshots, now);
-    const claude = computePoolReport('claude', snapshots, now);
+    const gemini = computePoolReport('gemini', snapshots, resets, now);
+    const claude = computePoolReport('claude', snapshots, resets, now);
     const alerts = computeAlerts(gemini, claude, now);
 
     const byModel = groupBreakdown(events, (e) => e.model || 'Unknown');
@@ -333,10 +335,8 @@
     const medRow = byMode.find((r) => r.name === 'Medium');
     const highRow = byMode.find((r) => r.name === 'High');
     const lowRow = byMode.find((r) => r.name === 'Low');
-    const highVsMedium = (medRow && highRow && medRow.avgDelta > 0 && highRow.avgDelta > 0)
-      ? round1(highRow.avgDelta / medRow.avgDelta) : null;
-    const lowVsMedium = (medRow && lowRow && medRow.avgDelta > 0 && lowRow.avgDelta > 0)
-      ? round1(lowRow.avgDelta / medRow.avgDelta) : null;
+    const highVsMedium = (medRow && highRow && medRow.avgDelta > 0 && highRow.avgDelta > 0) ? round1(highRow.avgDelta / medRow.avgDelta) : null;
+    const lowVsMedium = (medRow && lowRow && medRow.avgDelta > 0 && lowRow.avgDelta > 0) ? round1(lowRow.avgDelta / medRow.avgDelta) : null;
 
     const turboOn = byTurbo.find((r) => r.name === 'Turbo ON');
     const turboOff = byTurbo.find((r) => r.name === 'Turbo OFF');
@@ -344,29 +344,23 @@
       ? Math.round(((turboOn.avgDelta - turboOff.avgDelta) / turboOff.avgDelta) * 100) : null;
 
     const projectDetails = computeProjectDetails(events);
-    const topProjects = projectDetails.slice(0, 8);
-    const topConversations = groupBreakdown(events, (e) => e.conversation || 'Untitled').slice(0, 8);
     const activity = computeActivity(events, now);
+    const today = computeTodayBurn(snapshots, allEvents, now);
+    const sessions = computeSessionsAndResets(allEvents, resets);
 
     return {
       generatedAt: now,
       range: activeRange,
-      counts: {
-        snapshots: snapshots.length,
-        events: events.length,
-        totalEvents: allEvents.length
-      },
+      prefs,
+      today,
+      sessions,
+      counts: { snapshots: snapshots.length, events: events.length, totalEvents: allEvents.length, resets: resets.length },
       pools: { gemini, claude },
       alerts,
-      breakdown: {
-        byModel,
-        byMode,
-        byTurbo,
-        multipliers: { highVsMedium, lowVsMedium, turboOverheadPct }
-      },
+      breakdown: { byModel, byMode, byTurbo, multipliers: { highVsMedium, lowVsMedium, turboOverheadPct } },
       projectDetails,
-      topProjects,
-      topConversations,
+      topProjects: projectDetails.slice(0, 8),
+      topConversations: groupBreakdown(events, (e) => e.conversation || 'Untitled').slice(0, 8),
       activity
     };
   }
@@ -393,9 +387,11 @@
 
   global.__AGU_ANALYTICS__ = {
     computeAnalytics,
+    estimateRemainingPrompts,
     buildCsvExport,
     buildJsonExport,
     formatDurationShort,
+    formatCountdownLive,
     formatDepletionTime
   };
 })(typeof window !== 'undefined' ? window : globalThis);

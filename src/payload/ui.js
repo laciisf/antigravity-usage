@@ -1,11 +1,13 @@
 (function (global) {
   'use strict';
 
-  const VERSION = global.__AGU_VERSION__ || '1.2.0';
+  const VERSION = global.__AGU_VERSION__ || '1.3.0';
   const ICONS = {
     overview: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
     projects: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z"/></svg>',
     models: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M2.5 8h11"/></svg>',
+    budget: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5l2.5 1.5"/></svg>',
+    resets: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 8a5.5 5.5 0 1 1 1.6 3.9M2.5 12V8.5H6"/></svg>',
     activity: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 9h3l2-5 3 8 2-3h3"/></svg>',
     data: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="5.5" ry="2"/><path d="M2.5 4v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V4M2.5 8v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V8"/></svg>'
   };
@@ -13,8 +15,18 @@
     { id: 'overview', label: 'Overview' },
     { id: 'projects', label: 'Projects' },
     { id: 'models', label: 'Models & Modes' },
+    { id: 'budget', label: 'Budget & Goals' },
+    { id: 'resets', label: 'Sessions & Resets' },
     { id: 'activity', label: 'Activity' },
     { id: 'data', label: 'Data' }
+  ];
+  const CALC_MODELS = [
+    { label: 'Gemini Neon', pool: 'gemini' },
+    { label: 'Gemini Carbon', pool: 'gemini' },
+    { label: 'Gemini Helium', pool: 'gemini' },
+    { label: 'Orchestrator', pool: 'gemini' },
+    { label: 'Claude Opus 5.5', pool: 'claude' },
+    { label: 'Claude Sonnet 5.5', pool: 'claude' }
   ];
   const RANGES = ['24h', '7d', '30d', 'all'];
 
@@ -165,8 +177,27 @@
     let chartPool = 'gemini';
     let selectedProject = null;
     let activityFilterProj = 'all';
+    let calcModel = 'Gemini Neon';
+    let calcMode = 'Medium';
+    let calcTurbo = false;
     let overlayEl = null;
+    let tickTimer = null;
     let confirmClear = false;
+
+    function showToast(kind, message) {
+      let wrap = document.getElementById('agu-toast-wrap');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.id = 'agu-toast-wrap';
+        wrap.className = 'agu-toast-wrap';
+        document.body.appendChild(wrap);
+      }
+      const el = document.createElement('div');
+      el.className = `agu-toast ${kind === 'warn' ? 'agu-toast-warn' : ''}`;
+      el.textContent = message;
+      wrap.appendChild(el);
+      setTimeout(() => { el.remove(); }, 5000);
+    }
 
     function injectStyles(cssText) {
       if (document.getElementById('agu-styles')) return;
@@ -177,6 +208,7 @@
     }
 
     function closeModal() {
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
       if (!overlayEl) return;
       overlayEl.remove();
       overlayEl = null;
@@ -328,6 +360,108 @@
         </div>`;
     }
 
+    function renderBudget(report) {
+      const prefs = report.prefs || { dailyCapPct: 15, lowWarnPct: 20, toastsEnabled: true };
+      const todayUsed = report.today ? report.today.todayUsedPct : 0;
+      const cap = Math.max(1, Number(prefs.dailyCapPct) || 15);
+      const pctOfCap = Math.min(100, Math.round((todayUsed / cap) * 100));
+      const capStatus = todayUsed > cap ? 'burn' : (todayUsed >= cap * 0.8 ? 'watch' : 'safe');
+
+      const modelMeta = CALC_MODELS.find((m) => m.label === calcModel) || CALC_MODELS[0];
+      const est = analytics.estimateRemainingPrompts(collector.getStore(), modelMeta.pool, calcModel, calcMode, calcTurbo);
+
+      return `
+        <div class="agu-card">
+          <div class="agu-card-head">
+            <span class="agu-card-title">Today's Daily Budget</span>
+            <span class="agu-badge agu-badge-${capStatus}">${todayUsed}% / ${cap}% cap</span>
+          </div>
+          <div class="agu-bar-track" style="height:8px;margin-bottom:8px;">
+            <div class="agu-bar-fill" style="width:${pctOfCap}%;background:${capStatus === 'burn' ? '#f87171' : (capStatus === 'watch' ? '#facc15' : '#4ade80')}"></div>
+          </div>
+          <div class="agu-sub">${report.today.todayRequests} requests logged today · ${todayUsed > cap ? 'Over daily budget target' : `${Math.max(0, Math.round((cap - todayUsed) * 10) / 10)}% remaining in today's cap`}</div>
+        </div>
+        <div class="agu-card">
+          <div class="agu-card-head">
+            <span class="agu-card-title">What-If Prompt Calculator ("How many prompts left?")</span>
+            <span class="agu-badge agu-badge-empty">${est.calibrated ? 'Calibrated' : 'Estimated'}</span>
+          </div>
+          <div class="agu-calc-grid">
+            <select class="agu-select" data-agu-calc="model">
+              ${CALC_MODELS.map((m) => `<option value="${esc(m.label)}" ${m.label === calcModel ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+            </select>
+            <select class="agu-select" data-agu-calc="mode">
+              ${['Low', 'Medium', 'High', 'XHigh'].map((m) => `<option value="${m}" ${m === calcMode ? 'selected' : ''}>${m}</option>`).join('')}
+            </select>
+            <button class="agu-proj-chip ${calcTurbo ? 'agu-active' : ''}" data-agu-calc-turbo="1">Turbo: ${calcTurbo ? 'ON' : 'OFF'}</button>
+          </div>
+          <div class="agu-grid-3">
+            <div class="agu-kpi"><div class="agu-kv-label">Est. Weekly Prompts</div><div class="agu-kpi-val">${est.weeklyPrompts !== null ? '~' + est.weeklyPrompts : '—'}</div></div>
+            <div class="agu-kpi"><div class="agu-kv-label">Est. 5h Prompts</div><div class="agu-kpi-val">${est.fiveHourPrompts !== null ? '~' + est.fiveHourPrompts : '—'}</div></div>
+            <div class="agu-kpi"><div class="agu-kv-label">Est. Cost / Prompt</div><div class="agu-kpi-val">~${est.pctPerReq}%</div></div>
+          </div>
+        </div>
+        <div class="agu-card">
+          <div class="agu-card-head"><span class="agu-card-title">Budget & Notification Settings</span></div>
+          <div class="agu-form-row">
+            <div><div>Daily quota cap (%)</div><div class="agu-sub">Target max weekly % to spend per day</div></div>
+            <input class="agu-input" type="number" min="1" max="100" value="${cap}" data-agu-pref="dailyCapPct"/>
+          </div>
+          <div class="agu-form-row">
+            <div><div>Low-quota alert threshold (%)</div><div class="agu-sub">Show toast when a pool crosses below this %</div></div>
+            <input class="agu-input" type="number" min="1" max="90" value="${prefs.lowWarnPct}" data-agu-pref="lowWarnPct"/>
+          </div>
+          <div class="agu-form-row">
+            <div><div>Reset & low-quota toast alerts</div><div class="agu-sub">Subtle bottom-right notification on resets or low quota</div></div>
+            <button class="agu-proj-chip ${prefs.toastsEnabled ? 'agu-active' : ''}" data-agu-pref-toast="1">${prefs.toastsEnabled ? 'Enabled' : 'Disabled'}</button>
+          </div>
+        </div>`;
+    }
+
+    function renderResets(report) {
+      const now = Date.now();
+      const g = report.pools.gemini;
+      const c = report.pools.claude;
+      const sess = report.sessions || { activeDays: 0, sessionCount: 0, avgReqsPerSession: 0, busiestWeekday: '—', heavyUsagePct: 0, resets: [] };
+
+      return `
+        <div class="agu-grid-2">
+          <div class="agu-card">
+            <div class="agu-card-head"><span class="agu-card-title">Gemini Reset Timers</span><span class="agu-sub">Live</span></div>
+            <div class="agu-kv-grid" style="margin-top:0;padding-top:0;border-top:none;">
+              <div><div class="agu-kv-label">Weekly reset</div><div class="agu-countdown">${esc(analytics.formatCountdownLive(g.weeklyResetAt ? g.weeklyResetAt - now : null))}</div></div>
+              <div><div class="agu-kv-label">5h reset</div><div class="agu-countdown">${esc(analytics.formatCountdownLive(g.fiveHourResetAt ? g.fiveHourResetAt - now : null))}</div></div>
+            </div>
+          </div>
+          <div class="agu-card">
+            <div class="agu-card-head"><span class="agu-card-title">Claude & GPT Reset Timers</span><span class="agu-sub">Live</span></div>
+            <div class="agu-kv-grid" style="margin-top:0;padding-top:0;border-top:none;">
+              <div><div class="agu-kv-label">Weekly reset</div><div class="agu-countdown">${esc(analytics.formatCountdownLive(c.weeklyResetAt ? c.weeklyResetAt - now : null))}</div></div>
+              <div><div class="agu-kv-label">5h reset</div><div class="agu-countdown">${esc(analytics.formatCountdownLive(c.fiveHourResetAt ? c.fiveHourResetAt - now : null))}</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="agu-kpi-strip">
+          <div class="agu-kpi"><div class="agu-kv-label">Active Days</div><div class="agu-kpi-val">${sess.activeDays}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">Coding Sessions</div><div class="agu-kpi-val">${sess.sessionCount}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">Avg Reqs / Session</div><div class="agu-kpi-val">${sess.avgReqsPerSession}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">High / Turbo Share</div><div class="agu-kpi-val">${sess.heavyUsagePct}%</div></div>
+        </div>
+        <div class="agu-card">
+          <div class="agu-card-head"><span class="agu-card-title">Detected Quota Resets</span><span class="agu-sub">${sess.resets.length} logged</span></div>
+          ${sess.resets.length ? `<table class="agu-table">
+            <thead><tr><th>Time</th><th>Pool</th><th>Window</th><th>Transition</th><th>Note</th></tr></thead>
+            <tbody>${sess.resets.map((r) => `<tr>
+              <td>${esc(r.timeLabel)}</td>
+              <td>${r.pool === 'claude' ? 'Claude & GPT' : 'Gemini'}</td>
+              <td>${r.window === 'weekly' ? 'Weekly' : '5h'}</td>
+              <td>${r.fromPct}% &rarr; ${r.toPct}%</td>
+              <td>${r.duringGeneration ? '<span class="agu-badge agu-badge-watch">Mid-generation</span>' : '<span class="agu-sub">Clean reset</span>'}</td>
+            </tr>`).join('')}</tbody>
+          </table>` : `<div class="agu-empty">No resets detected yet. Mid-generation and idle resets are automatically detected and logged here without corrupting burn rates.</div>`}
+        </div>`;
+    }
+
     function renderData(report) {
       return `<div class="agu-card">
         <div class="agu-card-head"><span class="agu-card-title">Local Storage (90-day rolling window)</span></div>
@@ -351,6 +485,8 @@
       if (activeTab === 'overview') body = renderOverview(report);
       else if (activeTab === 'projects') body = renderProjects(report);
       else if (activeTab === 'models') body = renderModels(report);
+      else if (activeTab === 'budget') body = renderBudget(report);
+      else if (activeTab === 'resets') body = renderResets(report);
       else if (activeTab === 'activity') body = renderActivity(report);
       else body = renderData(report);
 
@@ -387,13 +523,30 @@
       overlayEl = document.createElement('div');
       overlayEl.className = 'agu-overlay';
       overlayEl.addEventListener('change', (e) => {
-        if (e.target && e.target.getAttribute('data-agu-act-filter')) {
+        if (!e.target) return;
+        if (e.target.getAttribute('data-agu-act-filter')) {
           activityFilterProj = e.target.value;
           renderModal();
+        } else if (e.target.getAttribute('data-agu-calc') === 'model') {
+          calcModel = e.target.value;
+          renderModal();
+        } else if (e.target.getAttribute('data-agu-calc') === 'mode') {
+          calcMode = e.target.value;
+          renderModal();
+        } else if (e.target.getAttribute('data-agu-pref')) {
+          const key = e.target.getAttribute('data-agu-pref');
+          const num = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 15));
+          collector.updatePrefs({ [key]: num });
         }
       });
       overlayEl.addEventListener('click', (e) => {
         if (e.target === overlayEl) { closeModal(); return; }
+        if (e.target.closest('[data-agu-calc-turbo]')) { calcTurbo = !calcTurbo; renderModal(); return; }
+        if (e.target.closest('[data-agu-pref-toast]')) {
+          const cur = collector.getStore().prefs || {};
+          collector.updatePrefs({ toastsEnabled: !cur.toastsEnabled });
+          return;
+        }
         const tabBtn = e.target.closest('[data-agu-tab]');
         if (tabBtn) { activeTab = tabBtn.getAttribute('data-agu-tab'); confirmClear = false; renderModal(); return; }
         const rangeBtn = e.target.closest('[data-agu-range]');
@@ -419,6 +572,11 @@
       });
       document.body.appendChild(overlayEl);
       renderModal();
+      if (!tickTimer) {
+        tickTimer = setInterval(() => {
+          if (overlayEl && activeTab === 'resets') renderModal();
+        }, 1000);
+      }
     }
 
     function isStyledCard(el) {
@@ -527,6 +685,7 @@
         setTimeout(injectMoreButton, 160);
       }, true);
       collector.subscribe(() => { if (overlayEl) renderModal(); });
+      if (collector.onToast) collector.onToast((t) => showToast(t.kind, t.message));
 
       let rafId = 0;
       const schedule = () => {

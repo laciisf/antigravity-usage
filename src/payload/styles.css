@@ -554,3 +554,73 @@
 .agu-btn-primary:hover { background: rgba(59, 130, 246, 0.3); }
 .agu-btn-danger { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
 .agu-btn-danger:hover { background: rgba(239, 68, 68, 0.22); }
+
+.agu-form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12.5px;
+}
+
+.agu-form-row:last-child { border-bottom: none; }
+
+.agu-input {
+  width: 74px;
+  background: #141518;
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  text-align: right;
+}
+
+.agu-calc-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.agu-countdown {
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.agu-toast-wrap {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.agu-toast {
+  pointer-events: auto;
+  background: rgba(20, 21, 25, 0.96);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #e4e4e7;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  font-size: 12px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  max-width: 340px;
+  animation: aguFadeIn 0.16s ease-out;
+}
+
+.agu-toast-warn {
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
