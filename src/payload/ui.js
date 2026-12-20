@@ -401,7 +401,7 @@
       }
     }
 
-    function findUsagePopupRoot() {
+    function findModelMenuRoot() {
       const nodes = document.querySelectorAll('div, section, [role="dialog"], [role="menu"]');
       const matches = [];
       for (let i = 0; i < nodes.length; i++) {
@@ -409,29 +409,49 @@
         if (el.closest('.agu-overlay')) continue;
         if (el.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]')) continue;
         const rect = el.getBoundingClientRect();
-        if (rect.width < 220 || rect.width > 480 || rect.height < 120 || rect.height > 620) continue;
+        if (rect.width < 220 || rect.width > 480 || rect.height < 180 || rect.height > 720) continue;
         const txt = el.innerText || '';
-        if (!/Weekly\s+limit/i.test(txt) || !/5\s*h(?:our)?\s+limit/i.test(txt)) continue;
-        if (txt.length > 1400) continue;
+        if (txt.length > 2000) continue;
+        if (!/\bView\s+Usage\b/i.test(txt)) continue;
+        if (!/(Gemini\s+Neon|Gemini\s+Carbon|Claude\s+Opus|Claude\s+Sonnet|Upgrade\s+to\s+AI)/i.test(txt)) continue;
         if (!isStyledCard(el)) continue;
-        const hasBoth = /Gemini\s+Models/i.test(txt) && /Claude\s+and\s+GPT/i.test(txt);
-        matches.push({ el, hasBoth, area: rect.width * rect.height });
+        matches.push({ el, area: rect.width * rect.height });
       }
       if (!matches.length) return null;
-      const both = matches.filter((m) => m.hasBoth);
-      const pool = both.length ? both : matches;
-      pool.sort((a, b) => a.area - b.area);
-      return pool[0].el;
+      matches.sort((a, b) => a.area - b.area);
+      return matches[0].el;
+    }
+
+    function scanUsageSubmenuReadOnly() {
+      const nodes = document.querySelectorAll('div, section, [role="dialog"], [role="menu"]');
+      let best = null;
+      let bestArea = Infinity;
+      let bestHasBoth = false;
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (el.closest('.agu-overlay')) continue;
+        if (el.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 200 || rect.width > 520 || rect.height < 100 || rect.height > 660) continue;
+        const txt = el.innerText || '';
+        if (txt.length > 1600) continue;
+        if (!/Weekly\s+limit/i.test(txt) || !/5\s*h(?:our)?\s+limit/i.test(txt)) continue;
+        const hasBoth = /Gemini\s+Models/i.test(txt) && /Claude\s+and\s+GPT/i.test(txt);
+        const area = rect.width * rect.height;
+        if ((hasBoth && !bestHasBoth) || (hasBoth === bestHasBoth && area < bestArea)) {
+          bestHasBoth = hasBoth;
+          bestArea = area;
+          best = el;
+        }
+      }
+      if (best) collector.scanElementForUsage(best);
     }
 
     function injectMoreButton() {
-      const popup = findUsagePopupRoot();
-      document.querySelectorAll('[data-agu-more="1"]').forEach((node) => {
-        if (!popup || !popup.contains(node)) node.remove();
-      });
-      if (!popup) return;
-      collector.scanElementForUsage(popup);
-      if (popup.querySelector('[data-agu-more="1"]')) return;
+      scanUsageSubmenuReadOnly();
+      const menu = findModelMenuRoot();
+      if (!menu) return;
+      if (menu.querySelector('[data-agu-more="1"]')) return;
       const wrap = document.createElement('div');
       wrap.className = 'agu-more-wrap';
       wrap.setAttribute('data-agu-more', '1');
@@ -446,7 +466,7 @@
         setTimeout(openModal, 20);
       });
       wrap.appendChild(btn);
-      popup.appendChild(wrap);
+      menu.appendChild(wrap);
     }
 
     function start(cssText) {
@@ -457,8 +477,7 @@
         if (!target || target.closest('.agu-overlay')) return;
         const txt = (target.innerText || '').trim();
         if (/^View\s+Usage$/i.test(txt)) {
-          const popup = findUsagePopupRoot();
-          if (popup) collector.scanElementForUsage(popup);
+          scanUsageSubmenuReadOnly();
           try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
           setTimeout(openModal, 20);
         }
