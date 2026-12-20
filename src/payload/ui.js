@@ -388,30 +388,47 @@
       renderModal();
     }
 
+    function isStyledCard(el) {
+      try {
+        const cs = global.getComputedStyle(el);
+        if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const bg = cs.backgroundColor || '';
+        const hasBg = bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)';
+        const hasBorder = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderRadius) > 0;
+        return hasBg && hasBorder;
+      } catch (_) {
+        return false;
+      }
+    }
+
     function findUsagePopupRoot() {
       const nodes = document.querySelectorAll('div, section, [role="dialog"], [role="menu"]');
-      let best = null;
-      let bestArea = 0;
+      const matches = [];
       for (let i = 0; i < nodes.length; i++) {
         const el = nodes[i];
         if (el.closest('.agu-overlay')) continue;
+        if (el.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]')) continue;
         const rect = el.getBoundingClientRect();
-        if (rect.width < 220 || rect.width > 520 || rect.height < 140 || rect.height > 680) continue;
+        if (rect.width < 220 || rect.width > 480 || rect.height < 120 || rect.height > 620) continue;
         const txt = el.innerText || '';
         if (!/Weekly\s+limit/i.test(txt) || !/5\s*h(?:our)?\s+limit/i.test(txt)) continue;
-        if (txt.length > 2200) continue;
+        if (txt.length > 1400) continue;
+        if (!isStyledCard(el)) continue;
         const hasBoth = /Gemini\s+Models/i.test(txt) && /Claude\s+and\s+GPT/i.test(txt);
-        const score = (hasBoth ? 1000000 : 0) + rect.width * rect.height;
-        if (score > bestArea) {
-          bestArea = score;
-          best = el;
-        }
+        matches.push({ el, hasBoth, area: rect.width * rect.height });
       }
-      return best;
+      if (!matches.length) return null;
+      const both = matches.filter((m) => m.hasBoth);
+      const pool = both.length ? both : matches;
+      pool.sort((a, b) => a.area - b.area);
+      return pool[0].el;
     }
 
     function injectMoreButton() {
       const popup = findUsagePopupRoot();
+      document.querySelectorAll('[data-agu-more="1"]').forEach((node) => {
+        if (!popup || !popup.contains(node)) node.remove();
+      });
       if (!popup) return;
       collector.scanElementForUsage(popup);
       if (popup.querySelector('[data-agu-more="1"]')) return;
@@ -426,7 +443,7 @@
         e.preventDefault();
         e.stopPropagation();
         try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
-        setTimeout(openModal, 40);
+        setTimeout(openModal, 20);
       });
       wrap.appendChild(btn);
       popup.appendChild(wrap);
@@ -435,13 +452,28 @@
     function start(cssText) {
       injectStyles(cssText);
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayEl) closeModal(); });
+      document.addEventListener('click', (e) => {
+        const target = e.target && e.target.closest && e.target.closest('button, [role="menuitem"], div');
+        if (!target || target.closest('.agu-overlay')) return;
+        const txt = (target.innerText || '').trim();
+        if (/^View\s+Usage$/i.test(txt)) {
+          const popup = findUsagePopupRoot();
+          if (popup) collector.scanElementForUsage(popup);
+          try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
+          setTimeout(openModal, 20);
+        }
+      }, true);
       collector.subscribe(() => { if (overlayEl) renderModal(); });
 
-      let timer = null;
-      const obs = new MutationObserver(() => {
-        if (timer) return;
-        timer = setTimeout(() => { timer = null; injectMoreButton(); }, 120);
-      });
+      let rafId = 0;
+      const schedule = () => {
+        if (rafId) return;
+        rafId = global.requestAnimationFrame(() => {
+          rafId = 0;
+          injectMoreButton();
+        });
+      };
+      const obs = new MutationObserver(schedule);
       obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
       injectMoreButton();
     }
