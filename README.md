@@ -1,38 +1,42 @@
 # Antigravity Usage Monitor
 
-Önálló, külső plugin-keretrendszer (BetterGravity / VS Code API) nélküli, egy kattintással telepíthető és eltávolítható AI kvóta monitor a standalone **Google Antigravity** desktop alkalmazáshoz.
+A standalone, zero-dependency AI quota monitor and analytics dashboard for the **Google Antigravity** desktop app — no external plugin frameworks (BetterGravity, VS Code API, etc.) required.
 
-A `View Usage` felugró aljára egy natív kék **More** gombot injektál, amely egy Settings-stílusú, sötét liquid-glass elemző dashboardot nyit meg.
+It injects a native blue **More** button at the bottom of the `View Usage` popup that opens a Settings-style dark liquid-glass analytics modal.
 
-## Főbb funkciók
+## Features
 
-- **Weekly Pacing („Kitart-e a hét végéig?”):** `Q_left - T_left` pacing delta jelvény (`safe` / `watch` / `burn`), napi égetési ütem, várható kifogyási időpont és biztonságos napi keret (`% / nap`).
-- **5 órás & heti „Elvesző keret” figyelő:** Automatikus tipp, ha a resethez közel sok szabad kvótád maradt.
-- **Pool Balancer:** Összehasonlítja a `Gemini Models` és `Claude & GPT` kosarakat, és váltási javaslatot ad nagy eltérés esetén.
-- **Inline SVG Burn-down grafikon:** Ideális egyenletes vonal, valós mért görbe és előrejelzés külső chart library nélkül.
-- **Modellek, Gondolkodási mód (`Low`/`Medium`/`High`) & `Turbo` bontás:** Kérésszám, becsült `%`-fogyasztás és költségszorzók.
-- **Top Projektek & Beszélgetések:** Top 5 projekt és beszélgetés becsült kvótafelhasználás szerint.
-- **Helyi adattár & Export:** 90 napos gördülő ablak `localStorage`-ban, JSON / CSV letöltés és 2-kattintásos nullázás.
+- **Weekly Pacing ("Will it last until reset?"):** `Q_left - T_left` pacing delta badge (`safe` / `watch` / `burn`), daily burn rate, projected depletion time, and safe daily budget (`% / day`).
+- **5-Hour & Weekly Unused-Quota Watcher:** Smart tip when a reset is approaching with plenty of unused quota remaining.
+- **Pool Balancer:** Compares `Gemini Models` vs. `Claude & GPT` remaining quotas and suggests switching when one pool is running low while the other has plenty left.
+- **Inline SVG Burn-down Chart:** Ideal linear pace, actual recorded curve, and projection line with zero external chart libraries.
+- **Models, Thinking Modes (`Low`/`Medium`/`High`) & `Turbo` Breakdown:** Request counts, estimated `%` consumed, and cost multipliers.
+- **Top Projects & Conversations:** Top 5 workspaces and conversations by estimated quota usage.
+- **Local Data & Export:** 90-day rolling window stored in `localStorage`, one-click JSON/CSV export, and 2-click reset.
 
-## Telepítés (1 kattintás)
+## Installation (Windows, 1-Click)
 
-1. Töltsd le a legfrissebb `antigravity-usage-v*-win.zip` csomagot a **Releases** oldalról, és csomagold ki.
-2. Kattints duplán az **`Install.cmd`** fájlra.
-   - A telepítő automatikusan megkeresi az Antigravity mappáját, az első futtatáskor eredeti `app.asar.bak` biztonsági mentést készít, és beilleszti a modult (Node.js sem szükséges a telepítéshez).
-3. Indítsd el a Google Antigravity alkalmazást, nyisd meg a **View Usage** ablakot, és kattints alul a kék **More** gombra.
+1. Download the latest `antigravity-usage-v*-win.zip` from the **[Releases](https://github.com/laciisf/antigravity-usage/releases)** page.
+2. **Extract the entire ZIP archive to a folder** (do **not** double-click `Install.cmd` directly inside the ZIP viewer).
+3. Double-click **`Install.cmd`**.
+   - Automatically detects your Google Antigravity installation directory (no Node.js required).
+   - Creates a one-time backup of the original `app.asar` (`app.asar.bak`) and never overwrites it on subsequent runs.
+4. Launch Google Antigravity, open **View Usage**, and click the blue **More** button at the bottom.
 
-## Antigravity frissítés után
+> Custom path? Run `.\patcher.ps1 -Action Install -InstallDir "C:\path\to\antigravity"` from PowerShell.
 
-Ha a Google Antigravity új verzióra frissül, a saját `app.asar` fájlját felülírja. Egyszerűen futtasd újra az **`Install.cmd`** fájlt — a telepítő tiszta, idempotens frissítést végez.
+## After an Antigravity Update
 
-## Eltávolítás
+When Google Antigravity updates itself, its `app.asar` is replaced. Just run **`Install.cmd`** again — the patcher is idempotent and cleanly re-applies the monitor.
 
-Kattints duplán az **`Uninstall.cmd`** fájlra. Az eredeti `app.asar.bak` maradéktalanul visszaáll, a bemásolt bundle pedig törlődik.
+## Uninstall
 
-## Fejlesztés / Build
+Double-click **`Uninstall.cmd`** from the extracted folder. It restores the original `app.asar.bak` and removes `antigravity-usage.bundle.js`.
+
+## Development / Build
 
 ```bash
 npm run build
 ```
 
-A build elkészíti a `dist/antigravity-usage.bundle.js` fájlt és a `release/antigravity-usage-v<verzió>-win.zip` kiadási csomagot.
+Builds `dist/antigravity-usage.bundle.js` and packages `release/antigravity-usage-v<version>-win.zip`.

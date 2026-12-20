@@ -40,21 +40,21 @@ function Stop-AntigravityIfRunning {
     return
   }
   if (-not $NoClosePrompt) {
-    Write-Host 'Antigravity jelenleg fut. A patcheleshez be kell zarni.' -ForegroundColor Yellow
-    $ans = Read-Host 'Bezarhatom most az Antigravity alkalmazast? (Y/n)'
+    Write-Host 'Antigravity is currently running and must be closed before patching.' -ForegroundColor Yellow
+    $ans = Read-Host 'Close Antigravity now? (Y/n)'
     if ($ans -and $ans.Trim().ToLower() -eq 'n') {
-      throw 'Megszakitva: zard be az Antigravity alkalmazast, majd futtasd ujra.'
+      throw 'Cancelled: please close Antigravity and run the installer again.'
     }
   }
-  Write-Host 'Antigravity bezarasa...' -ForegroundColor Cyan
+  Write-Host 'Closing Antigravity...' -ForegroundColor Cyan
   $procs | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
 }
 
 $appDir = Find-AntigravityDir -ExplicitDir $InstallDir
 if (-not $appDir) {
-  Write-Host 'Nem talalhato a Google Antigravity telepitesi mappaja.' -ForegroundColor Red
-  Write-Host 'Hasznalat: .\patcher.ps1 -Action Install -InstallDir "C:\utvonal\antigravity"' -ForegroundColor Yellow
+  Write-Host 'Could not locate Google Antigravity installation directory.' -ForegroundColor Red
+  Write-Host 'Usage: .\patcher.ps1 -Action Install -InstallDir "C:\path\to\antigravity"' -ForegroundColor Yellow
   exit 1
 }
 
@@ -65,11 +65,11 @@ $destBundle = Join-Path $resourcesDir 'antigravity-usage.bundle.js'
 $exePath = Join-Path $appDir 'Antigravity.exe'
 
 if (-not (Test-Path $asarPath)) {
-  Write-Host "Hiba: nem talalhato: $asarPath" -ForegroundColor Red
+  Write-Host "Error: not found: $asarPath" -ForegroundColor Red
   exit 1
 }
 
-Write-Host "Antigravity mappa: $appDir" -ForegroundColor Cyan
+Write-Host "Antigravity directory: $appDir" -ForegroundColor Cyan
 
 if ($Action -eq 'Uninstall') {
   Stop-AntigravityIfRunning
@@ -80,19 +80,18 @@ if ($Action -eq 'Uninstall') {
   if (Test-Path $bakPath) {
     Copy-Item -Path $bakPath -Destination $asarPath -Force
     Remove-Item -Path $bakPath -Force
-    Write-Host 'Eredeti app.asar visszaallitva a .bak mentesbol.' -ForegroundColor Green
+    Write-Host 'Original app.asar restored from app.asar.bak.' -ForegroundColor Green
   } else {
-    Write-Host 'Figyelem: app.asar.bak nem talalhato (lehet, hogy mar el volt tavolitva).' -ForegroundColor Yellow
+    Write-Host 'Notice: app.asar.bak not found (may already be uninstalled).' -ForegroundColor Yellow
   }
   if (Test-Path $destBundle) {
     Remove-Item -Path $destBundle -Force
-    Write-Host 'Bundle fajl torolve.' -ForegroundColor Green
+    Write-Host 'Removed antigravity-usage.bundle.js.' -ForegroundColor Green
   }
-  Write-Host 'Eltavolitas kesz!' -ForegroundColor Green
+  Write-Host 'Uninstall complete!' -ForegroundColor Green
   exit 0
 }
 
-# Install flow
 $srcBundle = Join-Path $ScriptDir 'antigravity-usage.bundle.js'
 if (-not (Test-Path $srcBundle)) {
   $srcBundle = Join-Path (Split-Path -Parent $ScriptDir) 'dist\antigravity-usage.bundle.js'
@@ -100,11 +99,11 @@ if (-not (Test-Path $srcBundle)) {
 $patchScript = Join-Path $ScriptDir 'patch-asar.js'
 
 if (-not (Test-Path $srcBundle)) {
-  Write-Host "Hiba: nem talalhato a bundle: $srcBundle" -ForegroundColor Red
+  Write-Host "Error: bundle not found: $srcBundle" -ForegroundColor Red
   exit 1
 }
 if (-not (Test-Path $patchScript)) {
-  Write-Host "Hiba: nem talalhato a patch script: $patchScript" -ForegroundColor Red
+  Write-Host "Error: patch script not found: $patchScript" -ForegroundColor Red
   exit 1
 }
 
@@ -113,9 +112,9 @@ Stop-AntigravityIfRunning
 if (-not $DryRun) {
   if (-not (Test-Path $bakPath)) {
     Copy-Item -Path $asarPath -Destination $bakPath -Force
-    Write-Host 'Eredeti app.asar elmentve: app.asar.bak' -ForegroundColor Green
+    Write-Host 'Original app.asar backed up to app.asar.bak.' -ForegroundColor Green
   } else {
-    Write-Host 'Meglevo app.asar.bak megorzve (nem kerul felulirasra).' -ForegroundColor DarkGray
+    Write-Host 'Existing app.asar.bak preserved (not overwritten).' -ForegroundColor DarkGray
   }
 }
 
@@ -131,7 +130,7 @@ try {
   $quotedArgs = ($patchArgs | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
   $p = Start-Process -FilePath $exePath -ArgumentList $quotedArgs -Wait -PassThru -NoNewWindow
   if ($p.ExitCode -ne 0) {
-    throw "ASAR patcheles sikertelen (exit code: $($p.ExitCode))"
+    throw "ASAR patching failed (exit code: $($p.ExitCode))"
   }
 } finally {
   $env:ELECTRON_RUN_AS_NODE = $prevRunAsNode
@@ -140,6 +139,6 @@ try {
 
 if (-not $DryRun) {
   Copy-Item -Path $srcBundle -Destination $destBundle -Force
-  Write-Host 'Antigravity Usage Monitor sikeresen telepitve!' -ForegroundColor Green
-  Write-Host 'Inditsd el az Antigravity alkalmazast, majd a View Usage aljan kattints a kek More gombra.' -ForegroundColor Cyan
+  Write-Host 'Antigravity Usage Monitor installed successfully!' -ForegroundColor Green
+  Write-Host 'Launch Antigravity, open View Usage, and click the blue More button.' -ForegroundColor Cyan
 }
