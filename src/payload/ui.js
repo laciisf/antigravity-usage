@@ -1,7 +1,14 @@
 (function (global) {
   'use strict';
 
-  const VERSION = global.__AGU_VERSION__ || '1.1.0';
+  const VERSION = global.__AGU_VERSION__ || '1.2.0';
+  const ICONS = {
+    overview: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
+    projects: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z"/></svg>',
+    models: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M2.5 8h11"/></svg>',
+    activity: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 9h3l2-5 3 8 2-3h3"/></svg>',
+    data: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="5.5" ry="2"/><path d="M2.5 4v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V4M2.5 8v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V8"/></svg>'
+  };
   const TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'projects', label: 'Projects' },
@@ -32,34 +39,40 @@
   }
 
   function renderRingSvg(pct, status) {
-    const r = 20;
+    const r = 18;
     const c = 2 * Math.PI * r;
     const val = Math.max(0, Math.min(100, Number(pct) || 0));
     const offset = c * (1 - val / 100);
     const color = status === 'burn' ? '#f87171' : (status === 'watch' ? '#facc15' : '#4ade80');
-    return `<svg class="agu-ring" viewBox="0 0 52 52">
-      <circle cx="26" cy="26" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4.5"/>
-      <circle cx="26" cy="26" r="${r}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"
-        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 26 26)"/>
+    return `<svg class="agu-ring" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4"/>
+      <circle cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 24 24)"/>
     </svg>`;
   }
 
   function renderBurndownSvg(poolReport) {
-    const W = 560, H = 165, padL = 34, padR = 14, padT = 12, padB = 22;
+    const W = 400, H = 150, padL = 32, padR = 12, padT = 10, padB = 20;
     const iw = W - padL - padR, ih = H - padT - padB;
     const sx = (x) => (padL + x * iw).toFixed(1);
     const sy = (y) => (padT + ((100 - y) / 100) * ih).toFixed(1);
 
     const grid = [0, 25, 50, 75, 100].map((v) => {
       const y = sy(v);
-      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>` +
-        `<text x="${padL - 6}" y="${Number(y) + 3}" fill="#71717a" font-size="10" text-anchor="end">${v}%</text>`;
+      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>` +
+        `<text x="${padL - 5}" y="${Number(y) + 3}" fill="#71717a" font-size="9.5" text-anchor="end">${v}%</text>`;
     }).join('');
 
-    const ideal = `<line x1="${sx(0)}" y1="${sy(100)}" x2="${sx(1)}" y2="${sy(0)}" stroke="rgba(161,161,170,0.32)" stroke-width="1.3" stroke-dasharray="4 4"/>`;
+    const ideal = `<line x1="${sx(0)}" y1="${sy(100)}" x2="${sx(1)}" y2="${sy(0)}" stroke="rgba(161,161,170,0.3)" stroke-width="1.2" stroke-dasharray="4 4"/>`;
     const actual = (poolReport.burndown && poolReport.burndown.actual) || [];
     const proj = (poolReport.burndown && poolReport.burndown.projection) || [];
 
+    let area = '';
+    if (actual.length >= 2) {
+      const first = actual[0], last = actual[actual.length - 1];
+      const pts = actual.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ');
+      area = `<polygon fill="url(#aguGrad)" points="${sx(first.x)},${sy(0)} ${pts} ${sx(last.x)},${sy(0)}"/>`;
+    }
     const actualPoly = actual.length >= 2
       ? `<polyline fill="none" stroke="#60a5fa" stroke-width="2" points="${actual.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')}"/>`
       : '';
@@ -69,10 +82,13 @@
       ? `<polyline fill="none" stroke="${pCol}" stroke-width="1.8" stroke-dasharray="4 3" points="${proj.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')}"/>`
       : '';
     const labels = ['Week start', 'Mid-week', 'Reset'].map((lbl, idx) =>
-      `<text x="${sx(idx / 2)}" y="${H - 5}" fill="#71717a" font-size="10" text-anchor="${idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle'}">${lbl}</text>`
+      `<text x="${sx(idx / 2)}" y="${H - 4}" fill="#71717a" font-size="9.5" text-anchor="${idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle'}">${lbl}</text>`
     ).join('');
 
-    return `<svg class="agu-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${ideal}${actualPoly}${projPoly}${dots}${labels}</svg>`;
+    return `<svg class="agu-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <defs><linearGradient id="aguGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.22"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${ideal}${area}${actualPoly}${projPoly}${dots}${labels}
+    </svg>`;
   }
 
   function renderSparkBarsSvg(items, height) {
@@ -84,7 +100,7 @@
       const bh = Math.max(2, ((item.count / maxV) * (H - padB - padT)));
       const x = (idx * step + (step - barW) / 2).toFixed(1);
       const y = (H - padB - bh).toFixed(1);
-      const fill = item.count > 0 ? 'rgba(96,165,250,0.75)' : 'rgba(255,255,255,0.06)';
+      const fill = item.count > 0 ? 'rgba(96,165,250,0.78)' : 'rgba(255,255,255,0.06)';
       const lbl = item.label ? `<text x="${(idx * step + step / 2).toFixed(1)}" y="${H - 4}" fill="#71717a" font-size="9.5" text-anchor="middle">${esc(item.label)}</text>` : '';
       return `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2.5" fill="${fill}"><title>${esc(item.title || item.label || '')}: ${item.count}</title></rect>${lbl}`;
     }).join('');
@@ -95,12 +111,11 @@
     if (!p.hasData) {
       return `<div class="agu-card">
         <div class="agu-card-head"><span class="agu-card-title">${esc(title)}</span><span class="agu-badge agu-badge-empty">Waiting</span></div>
-        <div class="agu-empty">Open View Usage once to capture this pool.</div>
+        <div class="agu-empty">Hover View Usage once to capture this pool.</div>
       </div>`;
     }
-    const badgeText = p.pacingDelta === null
-      ? 'Active'
-      : `${p.pacingDelta >= 0 ? '+' : ''}${p.pacingDelta}% pacing`;
+    const badgeText = p.pacingDelta === null ? 'Active' : `${p.pacingDelta >= 0 ? '+' : ''}${p.pacingDelta}% pacing`;
+    const fiveW = p.fiveHourPct !== null ? p.fiveHourPct : 0;
     return `<div class="agu-card">
       <div class="agu-card-head">
         <span class="agu-card-title">${esc(title)}</span>
@@ -110,8 +125,12 @@
         ${renderRingSvg(p.weeklyPct, p.status)}
         <div style="flex:1;min-width:0;">
           <div class="agu-pct-big">${p.weeklyPct !== null ? p.weeklyPct + '%' : '—'} <span class="agu-sub" style="font-weight:400;">weekly left</span></div>
-          <div class="agu-sub" style="margin-top:3px;">Resets in ${esc(p.weeklyResetIn)} · 5h limit: <strong style="color:#e4e4e7">${p.fiveHourPct !== null ? p.fiveHourPct + '%' : '—'}</strong>${p.fiveHourResetIn !== '—' ? ' (' + esc(p.fiveHourResetIn) + ')' : ''}</div>
+          <div class="agu-sub" style="margin-top:2px;">Resets in ${esc(p.weeklyResetIn)}</div>
         </div>
+      </div>
+      <div class="agu-meter-row">
+        <div class="agu-meter-label"><span>5h window${p.fiveHourResetIn !== '—' ? ' · resets in ' + esc(p.fiveHourResetIn) : ''}</span><strong style="color:#e4e4e7">${p.fiveHourPct !== null ? p.fiveHourPct + '%' : '—'}</strong></div>
+        <div class="agu-bar-track"><div class="agu-bar-fill" style="width:${fiveW}%"></div></div>
       </div>
       <div class="agu-kv-grid">
         <div><div class="agu-kv-label">Est. depletion</div><div class="agu-kv-val">${esc(p.depletionLabel)}</div></div>
@@ -166,25 +185,49 @@
 
     function renderOverview(report) {
       const alertsHtml = report.alerts.map((a) =>
-        `<div class="agu-banner agu-banner-${esc(a.type)}"><strong>${esc(a.title)}</strong><span>${esc(a.message)}</span></div>`
+        `<div class="agu-banner agu-banner-${esc(a.type)}"><strong>${esc(a.title)}:</strong><span>${esc(a.message)}</span></div>`
       ).join('');
       const activePool = chartPool === 'claude' ? report.pools.claude : report.pools.gemini;
-      return `${alertsHtml}
+      const topModel = report.breakdown.byModel[0];
+      const topProj = report.projectDetails[0];
+
+      return `
+        <div class="agu-kpi-strip">
+          <div class="agu-kpi"><div class="agu-kv-label">Gemini Weekly</div><div class="agu-kpi-val">${report.pools.gemini.weeklyPct !== null ? report.pools.gemini.weeklyPct + '%' : '—'}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">Claude & GPT</div><div class="agu-kpi-val">${report.pools.claude.weeklyPct !== null ? report.pools.claude.weeklyPct + '%' : '—'}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">Requests (${esc(report.range)})</div><div class="agu-kpi-val">${report.counts.events}</div></div>
+          <div class="agu-kpi"><div class="agu-kv-label">Top Model</div><div class="agu-kpi-val" style="font-size:14px;padding-top:3px;" title="${esc(topModel ? topModel.name : '')}">${esc(topModel ? topModel.name : '—')}</div></div>
+        </div>
+        ${alertsHtml}
         <div class="agu-grid-2">
           ${renderPoolCard('Gemini Models', report.pools.gemini)}
           ${renderPoolCard('Claude & GPT', report.pools.claude)}
         </div>
-        <div class="agu-card">
-          <div class="agu-card-head">
-            <span class="agu-card-title">Weekly Burn-down & Forecast</span>
-            <div class="agu-pill-group">
-              <button class="agu-pill ${chartPool === 'gemini' ? 'agu-active' : ''}" data-agu-pool="gemini">Gemini</button>
-              <button class="agu-pill ${chartPool === 'claude' ? 'agu-active' : ''}" data-agu-pool="claude">Claude & GPT</button>
+        <div class="agu-grid-2">
+          <div class="agu-card">
+            <div class="agu-card-head">
+              <span class="agu-card-title">Burn-down & Forecast</span>
+              <div class="agu-pill-group">
+                <button class="agu-pill ${chartPool === 'gemini' ? 'agu-active' : ''}" data-agu-pool="gemini">Gemini</button>
+                <button class="agu-pill ${chartPool === 'claude' ? 'agu-active' : ''}" data-agu-pool="claude">Claude</button>
+              </div>
             </div>
+            ${activePool.hasData
+              ? `${renderBurndownSvg(activePool)}
+                 <div class="agu-legend">
+                   <span><i class="agu-legend-dot" style="background:#71717a"></i>Ideal</span>
+                   <span><i class="agu-legend-dot" style="background:#60a5fa"></i>Actual</span>
+                   <span><i class="agu-legend-dot" style="background:#4ade80"></i>Forecast</span>
+                 </div>`
+              : `<div class="agu-empty">Hover View Usage to start plotting your burn-down curve.</div>`}
           </div>
-          ${activePool.hasData
-            ? renderBurndownSvg(activePool)
-            : `<div class="agu-empty">Collecting data — open View Usage periodically to plot your burn-down curve.</div>`}
+          <div class="agu-card">
+            <div class="agu-card-head">
+              <span class="agu-card-title">${topProj ? 'Top Models' : 'Quick Breakdown'}</span>
+              <button class="agu-link-btn" data-agu-tab="projects">Inspect projects &rsaquo;</button>
+            </div>
+            ${renderBars(report.breakdown.byModel.slice(0, 4), 'Send a prompt to start tracking models & projects automatically.')}
+          </div>
         </div>`;
     }
 
@@ -200,7 +243,7 @@
 
       return `
         <div class="agu-card">
-          <div class="agu-card-head"><span class="agu-card-title">Select Workspace / Project</span><span class="agu-sub">${projs.length} active</span></div>
+          <div class="agu-card-head"><span class="agu-card-title">Workspaces & Projects</span><span class="agu-sub">${projs.length} tracked</span></div>
           <div class="agu-proj-pills">
             ${projs.map((p) => `<button class="agu-proj-chip ${p.name === current.name ? 'agu-active' : ''}" data-agu-proj="${esc(p.name)}">
               <span>${esc(p.name)}</span>
@@ -209,9 +252,9 @@
           </div>
         </div>
         <div class="agu-grid-3">
-          <div class="agu-card"><div class="agu-kv-label">Requests (${esc(report.range)})</div><div class="agu-pct-big" style="font-size:19px;">${current.count}</div></div>
-          <div class="agu-card"><div class="agu-kv-label">Est. quota used</div><div class="agu-pct-big" style="font-size:19px;">${current.totalDelta > 0 ? current.totalDelta + '%' : 'Calibrating'}</div></div>
-          <div class="agu-card"><div class="agu-kv-label">Turbo usage</div><div class="agu-pct-big" style="font-size:19px;">${current.turboRatePct}%</div></div>
+          <div class="agu-card"><div class="agu-kv-label">Requests (${esc(report.range)})</div><div class="agu-kpi-val">${current.count}</div></div>
+          <div class="agu-card"><div class="agu-kv-label">Est. quota used</div><div class="agu-kpi-val">${current.totalDelta > 0 ? current.totalDelta + '%' : 'Calibrating'}</div></div>
+          <div class="agu-card"><div class="agu-kv-label">Turbo share</div><div class="agu-kpi-val">${current.turboRatePct}%</div></div>
         </div>
         <div class="agu-grid-2">
           <div class="agu-card">
@@ -247,24 +290,14 @@
           ${renderBars(report.breakdown.byModel, 'Collecting data — will populate after your first requests.')}
         </div>
         <div class="agu-grid-2">
-          <div class="agu-card">
-            <div class="agu-card-head"><span class="agu-card-title">Thinking Mode</span></div>
-            ${renderBars(report.breakdown.byMode, 'No requests yet.')}
-          </div>
-          <div class="agu-card">
-            <div class="agu-card-head"><span class="agu-card-title">Turbo Mode</span></div>
-            ${renderBars(report.breakdown.byTurbo, 'No requests yet.')}
-          </div>
+          <div class="agu-card"><div class="agu-card-head"><span class="agu-card-title">Thinking Mode</span></div>${renderBars(report.breakdown.byMode, 'No requests yet.')}</div>
+          <div class="agu-card"><div class="agu-card-head"><span class="agu-card-title">Turbo Mode</span></div>${renderBars(report.breakdown.byTurbo, 'No requests yet.')}</div>
         </div>`;
     }
 
     function renderActivity(report) {
       const act = report.activity;
-      const hourlyItems = act.hourly.map((c, h) => ({
-        count: c,
-        label: h % 4 === 0 ? `${h}h` : '',
-        title: `${h}:00`
-      }));
+      const hourlyItems = act.hourly.map((c, h) => ({ count: c, label: h % 4 === 0 ? `${h}h` : '', title: `${h}:00` }));
       const projs = ['all', ...(report.projectDetails || []).map((p) => p.name)];
       const filtered = activityFilterProj === 'all'
         ? act.recent
@@ -272,14 +305,8 @@
 
       return `
         <div class="agu-grid-2">
-          <div class="agu-card">
-            <div class="agu-card-head"><span class="agu-card-title">Last 7 Days Volume</span><span class="agu-sub">${report.counts.events} reqs</span></div>
-            ${renderSparkBarsSvg(act.last7Days, 92)}
-          </div>
-          <div class="agu-card">
-            <div class="agu-card-head"><span class="agu-card-title">Hourly Rhythm</span><span class="agu-sub">Peak: ${esc(act.peakHourLabel)}</span></div>
-            ${renderSparkBarsSvg(hourlyItems, 92)}
-          </div>
+          <div class="agu-card"><div class="agu-card-head"><span class="agu-card-title">Last 7 Days Volume</span><span class="agu-sub">${report.counts.events} reqs</span></div>${renderSparkBarsSvg(act.last7Days, 92)}</div>
+          <div class="agu-card"><div class="agu-card-head"><span class="agu-card-title">Hourly Rhythm</span><span class="agu-sub">Peak: ${esc(act.peakHourLabel)}</span></div>${renderSparkBarsSvg(hourlyItems, 92)}</div>
         </div>
         <div class="agu-card">
           <div class="agu-card-head">
@@ -330,13 +357,19 @@
       overlayEl.innerHTML = `
         <div class="agu-modal" role="dialog" aria-modal="true" aria-label="Usage Analytics">
           <aside class="agu-sidebar">
-            <div class="agu-brand"><span class="agu-brand-dot"></span><span class="agu-brand-title">Usage Monitor</span></div>
-            ${TABS.map((t) => `<button class="agu-nav-btn ${t.id === activeTab ? 'agu-active' : ''}" data-agu-tab="${t.id}">${esc(t.label)}</button>`).join('')}
-            <div class="agu-sidebar-footer">v${esc(VERSION)} · Local only</div>
+            <div class="agu-brand">
+              <span class="agu-brand-icon">${ICONS.activity}</span>
+              <span class="agu-brand-title">Usage Monitor</span>
+            </div>
+            ${TABS.map((t) => `<button class="agu-nav-btn ${t.id === activeTab ? 'agu-active' : ''}" data-agu-tab="${t.id}">${ICONS[t.id]}<span>${esc(t.label)}</span></button>`).join('')}
+            <div class="agu-sidebar-footer">
+              <span class="agu-kbd">Ctrl+Shift+U</span>
+              <span>v${esc(VERSION)} · Local only</span>
+            </div>
           </aside>
           <section class="agu-main">
             <header class="agu-header">
-              <div class="agu-header-left"><h2>${esc(tabObj.label)}</h2></div>
+              <h2>${esc(tabObj.label)}</h2>
               <div class="agu-header-right">
                 <div class="agu-pill-group">
                   ${RANGES.map((r) => `<button class="agu-pill ${r === activeRange ? 'agu-active' : ''}" data-agu-range="${r}">${r === 'all' ? 'All' : r}</button>`).join('')}
@@ -391,7 +424,7 @@
     function isStyledCard(el) {
       try {
         const cs = global.getComputedStyle(el);
-        if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        if (!cs || cs.display === 'none' || cs.visibility === 'hidden') return false;
         const bg = cs.backgroundColor || '';
         const hasBg = bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)';
         const hasBorder = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderRadius) > 0;
@@ -409,9 +442,9 @@
         if (el.closest('.agu-overlay')) continue;
         if (el.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]')) continue;
         const rect = el.getBoundingClientRect();
-        if (rect.width < 220 || rect.width > 480 || rect.height < 180 || rect.height > 720) continue;
+        if (rect.width < 200 || rect.width > 500 || rect.height < 160 || rect.height > 760) continue;
         const txt = el.innerText || '';
-        if (txt.length > 2000) continue;
+        if (txt.length > 2200) continue;
         if (!/\bView\s+Usage\b/i.test(txt)) continue;
         if (!/(Gemini\s+Neon|Gemini\s+Carbon|Claude\s+Opus|Claude\s+Sonnet|Upgrade\s+to\s+AI)/i.test(txt)) continue;
         if (!isStyledCard(el)) continue;
@@ -463,7 +496,7 @@
         e.preventDefault();
         e.stopPropagation();
         try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
-        setTimeout(openModal, 20);
+        setTimeout(openModal, 15);
       });
       wrap.appendChild(btn);
       menu.appendChild(wrap);
@@ -471,16 +504,27 @@
 
     function start(cssText) {
       injectStyles(cssText);
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayEl) closeModal(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && overlayEl) closeModal();
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u') {
+          e.preventDefault();
+          if (overlayEl) closeModal();
+          else openModal();
+        }
+      });
       document.addEventListener('click', (e) => {
         const target = e.target && e.target.closest && e.target.closest('button, [role="menuitem"], div');
-        if (!target || target.closest('.agu-overlay')) return;
-        const txt = (target.innerText || '').trim();
-        if (/^View\s+Usage$/i.test(txt)) {
-          scanUsageSubmenuReadOnly();
-          try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
-          setTimeout(openModal, 20);
+        if (target && !target.closest('.agu-overlay')) {
+          const txt = (target.innerText || '').trim();
+          if (/^View\s+Usage$/i.test(txt)) {
+            scanUsageSubmenuReadOnly();
+            try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch (_) {}
+            setTimeout(openModal, 15);
+            return;
+          }
         }
+        setTimeout(injectMoreButton, 30);
+        setTimeout(injectMoreButton, 160);
       }, true);
       collector.subscribe(() => { if (overlayEl) renderModal(); });
 
@@ -493,7 +537,12 @@
         });
       };
       const obs = new MutationObserver(schedule);
-      obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
+      obs.observe(document.documentElement || document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-state', 'aria-expanded', 'class']
+      });
       injectMoreButton();
     }
 
