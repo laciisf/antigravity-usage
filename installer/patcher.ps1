@@ -109,9 +109,11 @@ if (-not (Test-Path $patchScript)) {
 
 Stop-AntigravityIfRunning
 
+$createdBak = $false
 if (-not $DryRun) {
   if (-not (Test-Path $bakPath)) {
     Copy-Item -Path $asarPath -Destination $bakPath -Force
+    $createdBak = $true
     Write-Host 'Original app.asar backed up to app.asar.bak.' -ForegroundColor Green
   } else {
     Write-Host 'Existing app.asar.bak preserved (not overwritten).' -ForegroundColor DarkGray
@@ -130,6 +132,7 @@ try {
   $quotedArgs = ($patchArgs | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
   $p = Start-Process -FilePath $exePath -ArgumentList $quotedArgs -Wait -PassThru -NoNewWindow
   if ($p.ExitCode -ne 0) {
+    if ($createdBak -and (Test-Path $bakPath)) { Remove-Item -Path $bakPath -Force -ErrorAction SilentlyContinue }
     throw "ASAR patching failed (exit code: $($p.ExitCode))"
   }
 } finally {

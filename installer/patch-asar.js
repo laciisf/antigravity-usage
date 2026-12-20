@@ -13,9 +13,10 @@ ${MARK_START}
 try {
   const _aguFs = require('fs');
   const _aguPath = require('path');
+  const _aguEl = (typeof electron_1 !== 'undefined' && electron_1 && electron_1.app) ? electron_1 : require('electron');
   const _aguBundlePath = _aguPath.join(process.resourcesPath, 'antigravity-usage.bundle.js');
-  if (typeof electron_1 !== 'undefined' && electron_1.app) {
-    electron_1.app.on('web-contents-created', (_ev, wc) => {
+  if (_aguEl && _aguEl.app) {
+    _aguEl.app.on('web-contents-created', (_ev, wc) => {
       const inject = () => {
         try {
           const url = (wc.getURL && wc.getURL()) || '';
@@ -24,7 +25,9 @@ try {
           const isHub = (origin && url.startsWith(origin)) ||
             url.startsWith('http://127.0.0.1:') ||
             url.startsWith('http://localhost:') ||
-            url.startsWith('antigravity://');
+            url.startsWith('antigravity://') ||
+            url.startsWith('vscode-file://') ||
+            url.startsWith('file://');
           if (!isHub) return;
           if (!_aguFs.existsSync(_aguBundlePath)) return;
           const code = _aguFs.readFileSync(_aguBundlePath, 'utf8');
@@ -64,11 +67,63 @@ function encodeAsarHeader(headerObj) {
 
 function getEntry(header, relPath) {
   let node = header;
-  for (const part of relPath.split('/')) {
-    if (!node || !node.files || !node.files[part]) return null;
-    node = node.files[part];
+  const parts = String(relPath || '').replace(/\\/g, '/').replace(/^\.\//, '').split('/').filter(Boolean);
+  for (const part of parts) {
+    if (!node || !node.files) return null;
+    if (node.files[part]) {
+      node = node.files[part];
+    } else {
+      const ci = Object.keys(node.files).find((k) => k.toLowerCase() === part.toLowerCase());
+      if (!ci) return null;
+      node = node.files[ci];
+    }
   }
-  return node;
+  return node && !node.files ? node : null;
+}
+
+function readEntryText(raw, baseOffset, entry) {
+  if (!entry || entry.unpacked) return null;
+  const off = Number(entry.offset);
+  return raw.slice(baseOffset + off, baseOffset + off + entry.size).toString('utf8');
+}
+
+function resolveMainEntry(raw, header, baseOffset) {
+  const candidates = [];
+  let pkgInfo = null;
+  const pkgEntry = getEntry(header, 'package.json');
+  if (pkgEntry && !pkgEntry.unpacked) {
+    try {
+      const txt = readEntryText(raw, baseOffset, pkgEntry);
+      const start = txt.indexOf('{');
+      pkgInfo = JSON.parse(start >= 0 ? txt.slice(start) : txt);
+      if (pkgInfo && typeof pkgInfo.main === 'string') {
+        const clean = pkgInfo.main.replace(/\\/g, '/').replace(/^\.\//, '');
+        candidates.push(clean);
+        if (!/\.(c|m)?js$/i.test(clean)) {
+          candidates.push(clean + '.js', clean + '/index.js');
+        }
+      }
+    } catch (_) {}
+  }
+
+  candidates.push(
+    'dist/main.js',
+    'dist/main.cjs',
+    'dist/index.js',
+    'out/main.js',
+    'build/main.js',
+    'src/main.js',
+    'main.js',
+    'index.js'
+  );
+
+  for (const rel of candidates) {
+    const entry = getEntry(header, rel);
+    if (entry && !entry.unpacked) {
+      return { path: rel, entry, pkgInfo };
+    }
+  }
+  return { path: null, entry: null, pkgInfo };
 }
 
 function computeIntegrity(contentBuf) {
@@ -104,12 +159,20 @@ function main() {
 
   const raw = fs.readFileSync(srcAsar);
   const { header, baseOffset } = parseAsar(raw);
-  const entry = getEntry(header, 'dist/main.js');
-  if (!entry || entry.unpacked) {
-    console.error('Error: dist/main.js not found inside app.asar');
+  const resolved = resolveMainEntry(raw, header, baseOffset);
+
+  if (!resolved.entry) {
+    const topKeys = Object.keys((header && header.files) || {}).slice(0, 20).join(', ');
+    console.error('Error: Could not find main entrypoint inside app.asar.');
+    if (resolved.pkgInfo) {
+      console.error(`  package.json: name=${resolved.pkgInfo.name}, version=${resolved.pkgInfo.version}, main=${resolved.pkgInfo.main}`);
+    }
+    console.error(`  Top-level ASAR entries: ${topKeys || '(none)'}`);
+    console.error('  Note: This patcher targets the standalone Google Antigravity Desktop app.');
     process.exit(2);
   }
 
+  const { path: entryPath, entry } = resolved;
   const oldOffset = Number(entry.offset);
   const oldBuf = raw.slice(baseOffset + oldOffset, baseOffset + oldOffset + entry.size);
   const cleanCode = stripExistingHook(oldBuf.toString('utf8'));
@@ -129,7 +192,7 @@ function main() {
   const finalBuf = Buffer.concat([newHeaderBuf, dataRegion, patchedBuf]);
 
   const verify = parseAsar(finalBuf);
-  const verifyEntry = getEntry(verify.header, 'dist/main.js');
+  const verifyEntry = getEntry(verify.header, entryPath);
   const verifySlice = finalBuf.slice(
     verify.baseOffset + Number(verifyEntry.offset),
     verify.baseOffset + Number(verifyEntry.offset) + verifyEntry.size
@@ -141,14 +204,14 @@ function main() {
   }
 
   if (dryRun) {
-    console.log(`DRY-RUN OK: dist/main.js patched (${oldBuf.length} -> ${patchedBuf.length} bytes), new ASAR size ${finalBuf.length} bytes.`);
+    console.log(`DRY-RUN OK: ${entryPath} patched (${oldBuf.length} -> ${patchedBuf.length} bytes), new ASAR size ${finalBuf.length} bytes.`);
     return;
   }
 
   const tmpPath = dstAsar + '.tmp';
   fs.writeFileSync(tmpPath, finalBuf);
   fs.renameSync(tmpPath, dstAsar);
-  console.log(`Patched ASAR written to ${dstAsar} (${finalBuf.length} bytes).`);
+  console.log(`Patched ${entryPath} -> ${dstAsar} (${finalBuf.length} bytes).`);
 }
 
 main();
