@@ -1,0 +1,462 @@
+.agu-more-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.agu-more-btn {
+  width: 100%;
+  appearance: none;
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.agu-more-btn:hover {
+  filter: brightness(1.1);
+}
+
+.agu-more-btn:active {
+  transform: scale(0.985);
+}
+
+.agu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  background: rgba(6, 8, 12, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  color: #e6eaf2;
+  box-sizing: border-box;
+  animation: aguFadeIn 0.16s ease-out;
+}
+
+.agu-overlay *,
+.agu-overlay *::before,
+.agu-overlay *::after {
+  box-sizing: border-box;
+}
+
+@keyframes aguFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.agu-modal {
+  width: min(880px, 94vw);
+  height: min(620px, 88vh);
+  background: rgba(18, 21, 28, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  overflow: hidden;
+}
+
+.agu-sidebar {
+  background: rgba(255, 255, 255, 0.025);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agu-brand {
+  padding: 4px 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agu-brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
+}
+
+.agu-brand-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f3f6fb;
+}
+
+.agu-nav-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(230, 234, 242, 0.72);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.agu-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.agu-nav-btn.agu-active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.28);
+}
+
+.agu-sidebar-footer {
+  margin-top: auto;
+  padding: 10px 10px 2px;
+  font-size: 11px;
+  color: rgba(230, 234, 242, 0.42);
+}
+
+.agu-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.agu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 20px 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.agu-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f5f7fb;
+}
+
+.agu-close-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(230, 234, 242, 0.75);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.agu-close-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.agu-body {
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agu-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agu-card {
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 11px;
+  padding: 14px 15px;
+}
+
+.agu-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.agu-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #eef2f9;
+}
+
+.agu-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.agu-badge-safe { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+.agu-badge-watch { background: rgba(234, 179, 8, 0.16); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.3); }
+.agu-badge-burn { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+.agu-badge-empty { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+
+.agu-pct-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.agu-pct-big {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.agu-sub {
+  font-size: 11.5px;
+  color: rgba(230, 234, 242, 0.56);
+}
+
+.agu-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.agu-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  transition: width 0.25s ease;
+}
+
+.agu-bar-fill.agu-fill-safe { background: linear-gradient(90deg, #22c55e, #4ade80); }
+.agu-bar-fill.agu-fill-watch { background: linear-gradient(90deg, #eab308, #facc15); }
+.agu-bar-fill.agu-fill-burn { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+.agu-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.agu-kv-label {
+  font-size: 10.5px;
+  color: rgba(230, 234, 242, 0.48);
+  margin-bottom: 2px;
+}
+
+.agu-kv-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.agu-banner {
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agu-banner-waste {
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #bfdbfe;
+}
+
+.agu-banner-balancer {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: #fde68a;
+}
+
+.agu-banner strong {
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.agu-chart-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.agu-chart-svg {
+  width: 100%;
+  height: 180px;
+  display: block;
+}
+
+.agu-pill-group {
+  display: inline-flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.agu-pill {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(230, 234, 242, 0.65);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.agu-pill.agu-active {
+  background: rgba(59, 130, 246, 0.24);
+  color: #bfdbfe;
+}
+
+.agu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.agu-chip {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #dbeafe;
+}
+
+.agu-hbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.agu-hbar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agu-hbar-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.agu-hbar-name {
+  color: #e6eaf2;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agu-hbar-stats {
+  color: rgba(230, 234, 242, 0.62);
+  white-space: nowrap;
+}
+
+.agu-empty {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: rgba(230, 234, 242, 0.56);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+
+.agu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.agu-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef2f9;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 8px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.agu-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.agu-btn-primary {
+  background: #2563eb;
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #ffffff;
+}
+
+.agu-btn-primary:hover {
+  background: #3b82f6;
+}
+
+.agu-btn-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.agu-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
