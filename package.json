@@ -1,6 +1,6 @@
 {
   "name": "antigravity-usage",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Standalone AI quota monitor and analytics dashboard for Google Antigravity desktop app",
   "private": true,
   "scripts": {

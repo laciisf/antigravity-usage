@@ -4,6 +4,7 @@ process.noAsar = true;
 
 const fs = require('fs');
 const crypto = require('crypto');
+const vm = require('vm');
 
 const MARK_START = '/* __AGU_PATCH_START__ */';
 const MARK_END = '/* __AGU_PATCH_END__ */';
@@ -60,7 +61,7 @@ try {
           if (!_aguFs.existsSync(_aguBundlePath)) return;
           _aguWebContents.add(wc);
           const diskRaw = _aguReadDisk();
-          const seed = diskRaw ? ('window.__AGU_INITIAL_DATA__ = ' + JSON.stringify(diskRaw) + ';window.__AGU_DISK_PERSIST__ = true;\n') : 'window.__AGU_DISK_PERSIST__ = true;\n';
+          const seed = diskRaw ? ('window.__AGU_INITIAL_DATA__ = ' + JSON.stringify(diskRaw) + '; window.__AGU_DISK_PERSIST__ = true; ') : 'window.__AGU_DISK_PERSIST__ = true; ';
           const code = _aguFs.readFileSync(_aguBundlePath, 'utf8');
           wc.executeJavaScript(seed + code, true).catch(() => {});
         } catch (_) {}
@@ -209,6 +210,12 @@ function main() {
   const oldBuf = raw.slice(baseOffset + oldOffset, baseOffset + oldOffset + entry.size);
   const cleanCode = stripExistingHook(oldBuf.toString('utf8'));
   const patchedCode = cleanCode + HOOK_SNIPPET;
+  try {
+    new vm.Script(patchedCode, { filename: entryPath });
+  } catch (err) {
+    console.error('Error: Patched main entrypoint failed JS syntax check:', err && err.message);
+    process.exit(4);
+  }
   const patchedBuf = Buffer.from(patchedCode, 'utf8');
 
   const dataRegion = raw.slice(baseOffset);
