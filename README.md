@@ -15,7 +15,7 @@ It injects a native blue **More** button at the bottom of the `View Usage` popup
 - **Project × Model Inspector:** Pick any workspace/project to see exactly which models ran in it, thinking mode & Turbo share, and top conversations.
 - **Activity Rhythm & Live Request Log:** 7-day request volume, 24-hour hourly heatmap with peak hour detection, and a project-filterable recent request log.
 - **Time Range Filters & Global Shortcut:** Switch analytics across `24h`, `7d`, `30d`, or `All`, and toggle the dashboard anytime with **`Ctrl+Shift+U`** (`Cmd+Shift+U`).
-- **Local Data & Export:** 90-day rolling window stored in `localStorage`, one-click JSON/CSV export, and 2-click reset.
+- **Disk-Backed Persistence:** Data is stored atomically in `%APPDATA%\Antigravity\antigravity-usage-data.json` (survives Antigravity restarts, random local port changes, and PC reboots) with a 90-day rolling window, JSON/CSV export, and 2-click reset.
 
 ## Installation (Windows, 1-Click)
 

@@ -47,8 +47,16 @@
   }
 
   function loadStore() {
+    let raw = null;
     try {
-      const raw = global.localStorage.getItem(STORAGE_KEY);
+      if (typeof global.__AGU_INITIAL_DATA__ === 'string' && global.__AGU_INITIAL_DATA__.trim()) {
+        raw = global.__AGU_INITIAL_DATA__;
+      }
+    } catch (_) {}
+    if (!raw) {
+      try { raw = global.localStorage.getItem(STORAGE_KEY); } catch (_) {}
+    }
+    try {
       if (!raw) return defaultStore();
       const parsed = JSON.parse(raw);
       return {
@@ -73,15 +81,20 @@
   }
 
   function saveStore(store) {
+    pruneStore(store);
+    let serialized = '';
     try {
-      pruneStore(store);
-      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      serialized = JSON.stringify(store);
     } catch (_) {
       store.snapshots = store.snapshots.slice(-1000);
       store.events = store.events.slice(-2000);
       store.resets = store.resets.slice(-100);
-      try { global.localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (_) {}
+      try { serialized = JSON.stringify(store); } catch (_) { return; }
     }
+    global.__AGU_PENDING_SAVE__ = serialized;
+    try {
+      global.localStorage.setItem(STORAGE_KEY, serialized);
+    } catch (_) {}
   }
 
   function parseDurationMs(text) {
@@ -504,7 +517,13 @@
     }
 
     return {
-      start() { hookNetwork(); hookUserInputs(); },
+      start() {
+        hookNetwork();
+        hookUserInputs();
+        if (!global.__AGU_INITIAL_DATA__ && (store.snapshots.length || store.events.length)) {
+          saveStore(store);
+        }
+      },
       getStore: () => store,
       updatePrefs,
       recordSnapshot,

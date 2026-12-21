@@ -16,6 +16,34 @@ try {
   const _aguEl = (typeof electron_1 !== 'undefined' && electron_1 && electron_1.app) ? electron_1 : require('electron');
   const _aguBundlePath = _aguPath.join(process.resourcesPath, 'antigravity-usage.bundle.js');
   if (_aguEl && _aguEl.app) {
+    const _aguDataFile = _aguPath.join(_aguEl.app.getPath('userData'), 'antigravity-usage-data.json');
+    const _aguReadDisk = () => {
+      try { return _aguFs.existsSync(_aguDataFile) ? _aguFs.readFileSync(_aguDataFile, 'utf8') : null; } catch (_) { return null; }
+    };
+    const _aguWriteDisk = (raw) => {
+      if (!raw || typeof raw !== 'string') return;
+      try {
+        const tmp = _aguDataFile + '.tmp';
+        _aguFs.writeFileSync(tmp, raw, 'utf8');
+        _aguFs.renameSync(tmp, _aguDataFile);
+      } catch (_) {}
+    };
+    const _aguWebContents = new Set();
+    const _aguFlushWc = (wc) => {
+      if (!wc || wc.isDestroyed()) return Promise.resolve();
+      return wc.executeJavaScript('(() => { const d = window.__AGU_PENDING_SAVE__; window.__AGU_PENDING_SAVE__ = null; return d || null; })()', true)
+        .then((raw) => { if (raw) _aguWriteDisk(raw); })
+        .catch(() => {});
+    };
+    setInterval(() => {
+      _aguWebContents.forEach((wc) => {
+        if (wc.isDestroyed()) { _aguWebContents.delete(wc); return; }
+        _aguFlushWc(wc);
+      });
+    }, 2500);
+    _aguEl.app.on('before-quit', () => {
+      _aguWebContents.forEach((wc) => _aguFlushWc(wc));
+    });
     _aguEl.app.on('web-contents-created', (_ev, wc) => {
       const inject = () => {
         try {
@@ -30,12 +58,16 @@ try {
             url.startsWith('file://');
           if (!isHub) return;
           if (!_aguFs.existsSync(_aguBundlePath)) return;
+          _aguWebContents.add(wc);
+          const diskRaw = _aguReadDisk();
+          const seed = diskRaw ? ('window.__AGU_INITIAL_DATA__ = ' + JSON.stringify(diskRaw) + ';window.__AGU_DISK_PERSIST__ = true;\n') : 'window.__AGU_DISK_PERSIST__ = true;\n';
           const code = _aguFs.readFileSync(_aguBundlePath, 'utf8');
-          wc.executeJavaScript(code, true).catch(() => {});
+          wc.executeJavaScript(seed + code, true).catch(() => {});
         } catch (_) {}
       };
       wc.on('dom-ready', inject);
       wc.on('did-finish-load', inject);
+      wc.on('destroyed', () => _aguWebContents.delete(wc));
     });
   }
 } catch (_) {}
